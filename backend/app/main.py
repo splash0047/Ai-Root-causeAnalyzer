@@ -314,7 +314,7 @@ async def run_rca(request: RCARequest, db: Session = Depends(get_db)):
 
 
 @app.get("/metrics")
-async def get_metrics(window_hours: int = 24, db: Session = Depends(get_db)):
+async def get_metrics(window_hours: int = Query(24, ge=1, le=8760), db: Session = Depends(get_db)):
     """
     Get model performance metrics with rolling window tracking.
     """
@@ -357,7 +357,7 @@ async def get_metrics(window_hours: int = 24, db: Session = Depends(get_db)):
 
 
 @app.get("/rca/history")
-async def get_rca_history(limit: int = 20, severity: Optional[str] = None,
+async def get_rca_history(limit: int = Query(20, ge=1, le=100), severity: Optional[str] = None,
                            db: Session = Depends(get_db)):
     """Get historical RCA results with optional severity filtering."""
     query = db.query(RCALog).order_by(RCALog.timestamp.desc())
@@ -590,6 +590,9 @@ async def run_demo_benchmark():
     Instantly runs 5 predefined failure scenarios back-to-back.
     Perfect for 1-click execution in technical interviews or demos.
     """
+    if model is None:
+        raise HTTPException(status_code=503, detail="Model not loaded. Run model training first.")
+
     scenarios = [
         {"type": "skew", "feature": "income", "name": "Feature Drift"},
         {"type": "missing", "feature": "credit_score", "name": "Missing Values"},
