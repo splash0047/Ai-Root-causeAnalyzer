@@ -407,3 +407,20 @@ class TestAblation:
         assert "summary" in data
         assert "best_config" in data["summary"]
         assert "accuracy_progression" in data["summary"]
+
+
+@pytest.mark.parametrize("url", [
+    "/metrics?window_hours=0", "/metrics?window_hours=-1",
+    "/metrics?window_hours=8761", "/metrics?window_hours=999999999999999999",
+    "/rca/history?limit=0", "/rca/history?limit=-1", "/rca/history?limit=101",
+])
+def test_rejects_unbounded_query_parameters(url):
+    assert client.get(url).status_code == 422
+
+
+def test_benchmark_without_model_is_service_unavailable(monkeypatch):
+    import app.main as main
+    monkeypatch.setattr(main, "model", None)
+    response = client.post("/benchmark/demo")
+    assert response.status_code == 503
+    assert "Model not loaded" in response.json()["detail"]
