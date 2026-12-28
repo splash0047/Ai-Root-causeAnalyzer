@@ -1,0 +1,20 @@
+import { decode, parseCSV } from './csv'
+import { compare } from './compare'
+
+const datasets = []
+self.onmessage = async ({ data: { index, file, mapping, clear } }) => {
+  try {
+    if (clear) {
+      datasets[index] = null
+      self.postMessage({ index })
+    } else if (file) {
+      const data = parseCSV(decode(await file.arrayBuffer()))
+      datasets[index] = data
+      self.postMessage({ index, headers: data.headers, count: data.rows.length })
+    } else {
+      self.postMessage({ report: compare(...datasets, mapping) })
+    }
+  } catch (error) {
+    self.postMessage({ error: error.message })
+  }
+}

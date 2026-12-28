@@ -96,6 +96,7 @@ def train_baseline_model():
     print("\n[2/4] Training XGBoost classifier...")
     model = XGBClassifier(
         n_estimators=200,
+        n_jobs=2,
         max_depth=5,
         learning_rate=0.1,
         subsample=0.8,

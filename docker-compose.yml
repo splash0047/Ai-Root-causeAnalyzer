@@ -2,8 +2,9 @@ services:
   backend:
     build: .
     ports:
-      - "8000:7860"
+      - "127.0.0.1:8000:7860"
     environment:
+      APP_ENV: development
       DATABASE_URL: sqlite:////home/appuser/app/backend/data/rca_local.db
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     volumes:
@@ -14,7 +15,7 @@ services:
       args:
         VITE_API_BASE_URL: http://localhost:8000
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       - backend
 

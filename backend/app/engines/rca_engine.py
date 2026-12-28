@@ -32,7 +32,7 @@ class RCAEngine:
         self.training_stats = {}
         self.feature_cols = []
 
-        # Dynamic weights (evolve via feedback loop)
+        # Fixed for a given logic version.
         self.weights = {
             "drift": settings.WEIGHT_DRIFT,
             "correlation": settings.WEIGHT_CORRELATION,
@@ -85,6 +85,7 @@ class RCAEngine:
         use_shap = mode == "deep" if use_shap is None else use_shap
         use_counterfactual = mode == "deep" if use_counterfactual is None else use_counterfactual
         use_interactions = mode == "deep" if use_interactions is None else use_interactions
+        live_data = live_data[self.feature_cols].fillna(0)
         reasoning_chain = []
         ranked_causes = []
         latency_breakdown = {}
@@ -174,9 +175,11 @@ class RCAEngine:
         # ─── Step 9: Severity Classification ───────────────
         severity_info = self._classify_severity(perf_signal, drift_signal)
         severity = severity_info["level"]
+        if severity == "low" and integrity_signal["score"] > 0.3:
+            severity = "medium"
 
         # ─── Step 10: Uncertainty Check ────────────────────
-        is_uncertain = confidence < settings.RCA_CONFIDENCE_THRESHOLD
+        is_uncertain = actuals is None or confidence < settings.RCA_CONFIDENCE_THRESHOLD
 
         # Build ranked causes list
         ranked_causes = self._build_ranked_causes(
@@ -210,12 +213,15 @@ class RCAEngine:
         dup_pct = report["duplicates"]["count"] / max(report["total_records"], 1)
         schema_issue = 1.0 if report["schema_mismatch"]["has_mismatch"] else 0.0
 
-        score = min(1.0, missing_pct * 2 + dup_pct + schema_issue * 0.5)
+        violations = report["out_of_range"]["total_violations"] / max(report["total_records"], 1)
+        score = min(1.0, missing_pct * 2 + dup_pct + schema_issue * 0.5 + violations)
         summary = "; ".join(report.get("issue_summary", ["Issues detected"]))
         return {"score": round(score, 4), "summary": summary}
 
     def _assess_drift(self, report: Dict) -> Dict[str, Any]:
         """Score drift severity across features."""
+        if not report.get("feature_drift_scores") and not report.get("drift_detected"):
+            return {"score": 0.0, "summary": "Insufficient observations to assess drift", "drifted_features": []}
         if not report.get("drift_detected", False):
             return {"score": 0.0, "summary": "No drift detected", "drifted_features": []}
 
@@ -286,19 +292,11 @@ class RCAEngine:
 
     def _get_suspect_features(self, drift_signal: Dict, shap_signal: Dict) -> List[str]:
         """Identify the top-k suspect features for counterfactual testing."""
-        suspects = set()
-
-        # Add drifted features
-        for f in drift_signal.get("drifted_features", []):
-            suspects.add(f)
-
-        # Add SHAP top features
-        for item in shap_signal.get("top_features", []):
-            suspects.add(item["feature"])
-
-        # Bound to top-k
-        k = settings.RCA_MAX_INTERACTION_K
-        return list(suspects)[:k]
+        magnitudes = drift_signal.get("per_feature_magnitude", {})
+        ordered = sorted(drift_signal.get("drifted_features", []),
+                         key=lambda f: (-magnitudes.get(f, 0), f))
+        ordered.extend(item["feature"] for item in shap_signal.get("top_features", []))
+        return list(dict.fromkeys(ordered))[:settings.RCA_MAX_INTERACTION_K]
 
     def _run_counterfactuals(self, data: pd.DataFrame,
                               predictions: np.ndarray,
@@ -316,7 +314,7 @@ class RCAEngine:
         failed_mask = predictions > 0.5  # Predicted default
         failed_indices = np.where(failed_mask)[0]
         if len(failed_indices) == 0:
-            return {"validated_causes": [], "summary": "No failed predictions to analyze"}
+            return {"validated_causes": [], "summary": "No positive predictions to analyze"}
 
         sample_idx = failed_indices[:min(100, len(failed_indices))]
         sample_data = feature_data.iloc[sample_idx].copy()
@@ -368,7 +366,7 @@ class RCAEngine:
         failed_mask = predictions > 0.5
         failed_indices = np.where(failed_mask)[0]
         if len(failed_indices) == 0:
-            return {"interactions": [], "summary": "No failed predictions to analyze"}
+            return {"interactions": [], "summary": "No positive predictions to analyze"}
 
         sample_idx = failed_indices[:min(50, len(failed_indices))]
         sample_data = feature_data.iloc[sample_idx].copy()
@@ -413,45 +411,25 @@ class RCAEngine:
 
     def _diagnose(self, integrity, drift, perf, shap_sig, counterfactual, interaction) -> Dict:
         """Multi-signal root cause diagnosis."""
-        has_integrity_issues = integrity["score"] > 0.3
-        has_drift = drift["score"] > 0.2
-        has_perf_drop = perf["score"] > 0.2
-        has_interaction = len(interaction.get("interactions", [])) > 0
-        has_sensitive = len(counterfactual.get("validated_causes", [])) > 0
-
-        # Multi-signal reasoning (not IF-ELSE)
-        if has_integrity_issues and has_perf_drop:
-            return {
-                "root_cause": "Data Integrity Issue Causing Model Failure",
-                "detail": f"Data quality problems ({integrity['summary']}) are degrading predictions.",
-            }
-        elif has_drift and has_perf_drop and has_sensitive:
-            top_sensitive = counterfactual["validated_causes"][0]["feature"]
-            return {
-                "root_cause": "Data Drift Associated With Model Failure",
-                "detail": f"Feature '{top_sensitive}' drifted; replacing it with a training median changed model predictions. Real-world causality is unverified.",
-            }
-        elif has_interaction and has_perf_drop:
-            pair = interaction["interactions"][0]["features"]
-            return {
-                "root_cause": "Feature Interaction Shift",
-                "detail": f"Interaction between '{pair[0]}' and '{pair[1]}' is causing compound failure.",
-            }
-        elif not has_drift and has_perf_drop:
-            return {
-                "root_cause": "Concept Drift or Model Overfitting",
-                "detail": "Performance dropped without data distribution drift. Feature-target relationships may have changed.",
-            }
-        elif has_drift and not has_perf_drop:
-            return {
-                "root_cause": "Data Drift (No Performance Impact Yet)",
-                "detail": f"Drift detected in {', '.join(drift.get('drifted_features', []))} but model is still performing within bounds.",
-            }
-        else:
-            return {
-                "root_cause": "No Significant Issue Detected",
-                "detail": "All signals within normal parameters.",
-            }
+        shifted = drift.get("drifted_features", [])
+        measured = "live_accuracy" in perf
+        drop = perf.get("accuracy_drop", 0) > settings.SEVERITY_MEDIUM_THRESHOLD
+        findings = []
+        if integrity["score"] > 0:
+            findings.append("Data quality issues")
+        if shifted:
+            findings.append("Feature drift")
+        if drop:
+            findings.append("Accuracy drop" if findings else "Accuracy drop (check for concept drift)")
+        details = [integrity["summary"], drift["summary"], perf["summary"]]
+        if not measured:
+            details.append("Performance impact is unknown without labels.")
+        if counterfactual.get("validated_causes") or interaction.get("interactions"):
+            details.append("Feature substitutions measure model sensitivity only.")
+        return {
+            "root_cause": " + ".join(findings) or "No issues flagged by available checks",
+            "detail": ". ".join(details),
+        }
 
     def _calculate_confidence(self, drift, perf, shap_sig, memory_boost: float) -> tuple:
         """
@@ -547,27 +525,3 @@ class RCAEngine:
 
         ranked.sort(key=lambda x: x["impact"], reverse=True)
         return ranked
-
-    def update_weights(self, adjustment: Dict[str, float], reason: str = "") -> Dict[str, Any]:
-        """
-        Update diagnostic weights from feedback loop.
-        Bounded to prevent corrupting the system.
-        """
-        max_delta = settings.FEEDBACK_MAX_WEIGHT_DELTA
-        previous = dict(self.weights)
-
-        for key, delta in adjustment.items():
-            if key in self.weights:
-                clamped_delta = max(-max_delta, min(max_delta, delta))
-                self.weights[key] = max(0.05, min(0.60, self.weights[key] + clamped_delta))
-
-        # Re-normalize weights to sum to 1.0
-        total = sum(self.weights.values())
-        self.weights = {k: round(v / total, 4) for k, v in self.weights.items()}
-
-        return {
-            "previous_weights": previous,
-            "updated_weights": dict(self.weights),
-            "adjustment_applied": adjustment,
-            "reason": reason,
-        }

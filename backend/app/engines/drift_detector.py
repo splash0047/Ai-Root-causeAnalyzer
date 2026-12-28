@@ -26,6 +26,7 @@ class DriftDetector:
         self.p_value_threshold = p_value_threshold
         self.training_stats = {}
         self.baseline_data = None
+        self.reference_rate = None
 
         if training_stats_path and training_stats_path.exists():
             with open(training_stats_path, "r") as f:
@@ -122,19 +123,17 @@ class DriftDetector:
 
         # Add small epsilon to avoid log(0)
         eps = 1e-6
-        baseline_pct = (baseline_counts + eps) / (len(baseline) + eps * len(bins))
-        live_pct = (live_counts + eps) / (len(live) + eps * len(bins))
+        baseline_pct = (baseline_counts + eps) / (len(baseline) + eps * (len(bins) - 1))
+        live_pct = (live_counts + eps) / (len(live) + eps * (len(bins) - 1))
 
         psi = np.sum((live_pct - baseline_pct) * np.log(live_pct / baseline_pct))
         return float(psi)
 
     def _check_prediction_drift(self, predictions: np.ndarray) -> Dict[str, Any]:
         """Check if prediction distribution has shifted from baseline."""
-        baseline_preds = self.baseline_data.get("default")
-        if baseline_preds is None:
-            return {"detected": False}
-
-        baseline_default_rate = float(baseline_preds.mean())
+        if self.reference_rate is None:
+            return None
+        baseline_default_rate = self.reference_rate
         live_default_rate = float(np.mean(predictions))
         shift = abs(live_default_rate - baseline_default_rate)
 
@@ -166,9 +165,11 @@ class DriftDetector:
             if col not in self.baseline_data.columns or col not in live_data.columns:
                 continue
 
+            if live_data[col].nunique() < 2 or len(np.unique(actuals)) < 2:
+                continue
             try:
                 baseline_corr = float(self.baseline_data[col].corr(baseline_target))
-                live_corr = float(live_data[col].corr(pd.Series(actuals)))
+                live_corr = float(live_data[col].corr(pd.Series(actuals, index=live_data.index)))
                 shift = abs(live_corr - baseline_corr)
 
                 correlation_shifts[col] = {

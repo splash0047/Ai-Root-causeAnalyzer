@@ -5,19 +5,21 @@ metrics monitoring, RCA history retrieval, and feedback.
 """
 from fastapi import FastAPI, Depends, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field, model_validator
+from pydantic import ConfigDict, BaseModel, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import numpy as np
 import pandas as pd
-import joblib
-import json
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from app.guard import RequestGuard
 import time
 import math
 
 from app.config import settings
-from app.database import get_db, PredictionLog, RCALog, WeightEvolutionLog, Base, engine
+from app.database import get_db, PredictionLog, RCALog, Base, engine
 from app.engines.integrity_checker import DataIntegrityChecker
 from app.engines.drift_detector import DriftDetector
 from app.engines.rca_engine import RCAEngine
@@ -34,6 +36,7 @@ app = FastAPI(
     version="1.0.0",
 )
 
+app.add_middleware(RequestGuard)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
@@ -42,6 +45,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.add_middleware(TracerMiddleware)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_request, exc):
+    # Never echo the entire batch or attempt to serialize nonfinite inputs.
+    return JSONResponse(status_code=422, content={"detail": [
+        {"loc": e["loc"], "msg": e["msg"]} for e in exc.errors()[:5]
+    ]})
 
 # ─── Engine Initialization ─────────────────────────────────
 
@@ -69,19 +80,15 @@ vector_memory = VectorMemory(
     index_name=settings.PINECONE_INDEX_NAME,
 )
 
-# Load model
-model = None
-try:
-    _model_path = settings.BASELINE_MODEL_PATH
-    print(f"[MODEL] Looking for model at: {_model_path}")
-    print(f"[MODEL] Path exists: {_model_path.exists()}")
-    if _model_path.exists():
-        model = joblib.load(_model_path)
-        print(f"[MODEL] OK - Loaded successfully: {type(model).__name__}")
-    else:
-        print(f"[MODEL] WARN - File not found at {_model_path}")
-except Exception as e:
-    print(f"[MODEL] ERROR - Failed to load: {e}")
+model = rca_engine.model
+if model is not None and drift_detector.baseline_data is not None:
+    reference = drift_detector.baseline_data[rca_engine.feature_cols].fillna(0)
+    drift_detector.reference_rate = float(model.predict_proba(reference)[:, 1].mean())
+
+
+def lab_ready():
+    return (model is not None and bool(rca_engine.feature_cols)
+            and drift_detector.reference_rate is not None)
 
 
 # ─── Numpy-safe serialization helper ──────────────────────
@@ -97,7 +104,7 @@ def _safe(obj):
     elif isinstance(obj, (np.integer,)):
         return int(obj)
     elif isinstance(obj, (np.floating, float)):
-        return None if math.isnan(obj) else float(obj)
+        return None if not math.isfinite(obj) else float(obj)
     elif isinstance(obj, np.ndarray):
         return [_safe(v) for v in obj.tolist()]
     return obj
@@ -107,8 +114,9 @@ def _safe(obj):
 
 class FeatureBatch(BaseModel):
     """Bound work and validate the model's exact numeric feature contract."""
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
     records: List[Dict[str, Optional[float]]] = Field(..., min_length=1, max_length=1000)
-    actuals: Optional[List[Literal[0, 1]]] = None
+    actuals: Optional[List[int]] = Field(None, max_length=1000)
 
     @model_validator(mode="after")
     def validate_batch(self):
@@ -116,9 +124,11 @@ class FeatureBatch(BaseModel):
         for record in self.records:
             if set(record) != expected:
                 raise ValueError(f"Each record must contain exactly: {sorted(expected)}")
-            if any(value is not None and (isinstance(value, bool) or not math.isfinite(value))
+            if any(value is not None and (isinstance(value, bool) or abs(value) > 1e30)
                    for value in record.values()):
-                raise ValueError("Features must be finite numbers or null")
+                raise ValueError("Features must be numbers between -1e30 and 1e30 or null")
+        if self.actuals is not None and not set(self.actuals) <= {0, 1}:
+            raise ValueError("Labels must be 0 or 1")
         if self.actuals is not None and len(self.actuals) != len(self.records):
             raise ValueError("actuals must have exactly one label per record")
         return self
@@ -126,7 +136,7 @@ class FeatureBatch(BaseModel):
 
 class IngestRequest(FeatureBatch):
     """Schema for data ingestion endpoint."""
-    batch_id: Optional[str] = Field(None, description="Batch identifier")
+    batch_id: Optional[str] = Field(None, max_length=100, description="Batch identifier")
 
 
 class IngestResponse(BaseModel):
@@ -145,7 +155,7 @@ class FeedbackRequest(BaseModel):
     """Schema for user feedback on RCA results."""
     rca_id: int = Field(..., description="ID of the RCA log entry")
     feedback: Literal["accurate", "rejected"]
-    notes: Optional[str] = Field(None, description="Optional correction notes")
+    notes: Optional[str] = Field(None, max_length=2000, description="Optional correction notes")
 
 
 class SimulationRequest(BaseModel):
@@ -156,6 +166,18 @@ class SimulationRequest(BaseModel):
     n_samples: int = Field(500, ge=10, le=1000)
     noise_factor: float = Field(3.0, ge=0, le=10)
     run_rca: bool = Field(True, description="Automatically run RCA on simulated data")
+
+    @model_validator(mode="after")
+    def validate_features(self):
+        for name in (self.feature, self.feature2):
+            if name is not None and name not in rca_engine.feature_cols:
+                raise ValueError("Unknown feature")
+        if self.failure_type not in ("concept", "missing") and not self.feature:
+            raise ValueError("Choose a feature")
+        if self.failure_type == "interaction" and (not self.feature2 or self.feature2 == self.feature):
+            raise ValueError("Choose two different features")
+        return self
+
 
 class FixSimulationRequest(FeatureBatch):
     """Compare model outputs before and after a local feature substitution."""
@@ -172,7 +194,7 @@ class FixSimulationRequest(FeatureBatch):
 # ─── Endpoints ─────────────────────────────────────────────
 
 @app.get("/")
-async def root():
+def root():
     return {
         "service": "AI Root Cause Analyzer",
         "version": "1.0.0",
@@ -182,15 +204,15 @@ async def root():
 
 
 @app.post("/ingest", response_model=IngestResponse)
-async def ingest_data(request: IngestRequest, db: Session = Depends(get_db)):
+def ingest_data(request: IngestRequest, db: Session = Depends(get_db)):
     """
     Ingest prediction data with adaptive anomaly scoring.
     High anomaly scores are flagged for priority RCA processing.
     """
-    if model is None:
+    if not lab_ready():
         raise HTTPException(status_code=503, detail="Model not loaded. Run model training first.")
 
-    df = pd.DataFrame(request.records)
+    df = pd.DataFrame(request.records, dtype=float)
     feature_cols = rca_engine.feature_cols
 
     # Generate predictions
@@ -202,7 +224,7 @@ async def ingest_data(request: IngestRequest, db: Session = Depends(get_db)):
     anomaly_scores = np.abs(predictions - baseline_rate)
 
     anomaly_flags = 0
-    for i, record in enumerate(request.records):
+    for i in range(len(request.records)):
         actual = request.actuals[i] if request.actuals is not None else None
         a_score = float(anomaly_scores[i])
 
@@ -210,7 +232,7 @@ async def ingest_data(request: IngestRequest, db: Session = Depends(get_db)):
             anomaly_flags += 1
 
         log = PredictionLog(
-            input_features=record,
+            input_features={},
             prediction=float(predictions[i]),
             actual=actual,
             model_version=settings.MODEL_VERSION,
@@ -230,15 +252,15 @@ async def ingest_data(request: IngestRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/rca")
-async def run_rca(request: RCARequest, db: Session = Depends(get_db)):
+def run_rca(request: RCARequest, db: Session = Depends(get_db)):
     """
     Execute full Root Cause Analysis on a dataset snapshot.
     Supports lightweight and deep modes for cost control.
     """
-    if model is None:
+    if not lab_ready():
         raise HTTPException(status_code=503, detail="Model not loaded.")
 
-    df = pd.DataFrame(request.records)
+    df = pd.DataFrame(request.records, dtype=float)
     feature_cols = rca_engine.feature_cols
     X = df[feature_cols].fillna(0)
     predictions = model.predict_proba(X)[:, 1]
@@ -314,53 +336,50 @@ async def run_rca(request: RCARequest, db: Session = Depends(get_db)):
 
 
 @app.get("/metrics")
-async def get_metrics(window_hours: int = 24, db: Session = Depends(get_db)):
+def get_metrics(window_hours: int = Query(24, ge=1, le=720), db: Session = Depends(get_db)):
     """
     Get model performance metrics with rolling window tracking.
     """
-    cutoff = datetime.utcnow() - timedelta(hours=window_hours)
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=window_hours)
 
-    logs = db.query(PredictionLog).filter(
-        PredictionLog.timestamp >= cutoff,
-        PredictionLog.actual.isnot(None)
-    ).all()
+    positive = PredictionLog.prediction > 0.5
+    actual = PredictionLog.actual == 1
+    total, tp, fp, fn, avg_anomaly, high = db.query(
+        func.count(PredictionLog.id),
+        func.sum(case((positive & actual, 1), else_=0)),
+        func.sum(case((positive & ~actual, 1), else_=0)),
+        func.sum(case((~positive & actual, 1), else_=0)),
+        func.avg(PredictionLog.anomaly_score),
+        func.sum(case((PredictionLog.anomaly_score > 0.3, 1), else_=0)),
+    ).filter(PredictionLog.timestamp >= cutoff, PredictionLog.actual.isnot(None)).one()
 
-    if not logs:
+    if not total:
         return {
             "window_hours": window_hours,
             "total_predictions": 0,
             "message": "No predictions with ground truth in this window",
         }
-
-    predictions = [log.prediction for log in logs]
-    actuals = [log.actual for log in logs]
-
-    from sklearn.metrics import accuracy_score, f1_score
-    pred_labels = [1 if p > 0.5 else 0 for p in predictions]
-
-    accuracy = accuracy_score(actuals, pred_labels)
-    f1 = f1_score(actuals, pred_labels, zero_division=0)
-    avg_anomaly = np.mean([log.anomaly_score for log in logs])
-
+    accuracy = (total - fp - fn) / total
+    f1 = 2 * tp / max(1, 2 * tp + fp + fn)
     baseline_acc = rca_engine.training_stats.get("accuracy", 0.85)
 
     return {
         "window_hours": window_hours,
-        "total_predictions": len(logs),
+        "total_predictions": total,
         "accuracy": round(accuracy, 4),
         "f1_score": round(f1, 4),
         "baseline_accuracy": round(baseline_acc, 4),
         "accuracy_drop": round(max(0, baseline_acc - accuracy), 4),
         "avg_anomaly_score": round(avg_anomaly, 4),
-        "high_anomaly_count": sum(1 for log in logs if log.anomaly_score > 0.3),
+        "high_anomaly_count": high,
     }
 
 
 @app.get("/rca/history")
-async def get_rca_history(limit: int = 20, severity: Optional[str] = None,
+def get_rca_history(limit: int = Query(20, ge=1, le=100), severity: Optional[Literal["low", "medium", "high"]] = None,
                            db: Session = Depends(get_db)):
     """Get historical RCA results with optional severity filtering."""
-    query = db.query(RCALog).order_by(RCALog.timestamp.desc())
+    query = db.query(RCALog).order_by(RCALog.timestamp.desc(), RCALog.id.desc())
 
     if severity:
         query = query.filter(RCALog.severity == severity)
@@ -388,10 +407,10 @@ async def get_rca_history(limit: int = 20, severity: Optional[str] = None,
 
 
 @app.post("/feedback")
-async def submit_feedback(request: FeedbackRequest, db: Session = Depends(get_db)):
+def submit_feedback(request: FeedbackRequest, db: Session = Depends(get_db)):
     """
     Submit user feedback on an RCA result.
-    Active feedback: adjusts diagnostic weights (bounded).
+    Reviews are kept separate from the scoring policy.
     """
     rca_log = db.query(RCALog).filter(RCALog.id == request.rca_id).first()
     if not rca_log:
@@ -400,36 +419,26 @@ async def submit_feedback(request: FeedbackRequest, db: Session = Depends(get_db
     rca_log.user_feedback = request.feedback
     rca_log.feedback_notes = request.notes
 
-    weight_update = None
-    if request.feedback == "rejected":
-        # Active behavioral adjustment: decrease dominant signal weight
-        adjustment = {"drift": -0.02, "shap": -0.01}
-        weight_update = rca_engine.update_weights(adjustment, reason=f"User rejected RCA #{request.rca_id}")
-
-        evolution = WeightEvolutionLog(
-            rca_log_id=request.rca_id,
-            previous_weights=weight_update["previous_weights"],
-            updated_weights=weight_update["updated_weights"],
-            adjustment_reason=weight_update["reason"],
-        )
-        db.add(evolution)
-
+    # Record reviews for offline evaluation. A vote must never silently
+    # change the scoring policy of a single server process.
     db.commit()
 
     return {
         "status": "feedback_recorded",
         "rca_id": request.rca_id,
         "feedback": request.feedback,
-        "weight_update": weight_update,
+        "weight_update": None,
     }
 
 
 @app.post("/simulate")
-async def run_simulation(request: SimulationRequest, db: Session = Depends(get_db)):
+def run_simulation(request: SimulationRequest, db: Session = Depends(get_db)):
     """
     Run a controlled failure simulation and optionally execute RCA on the result.
     This proves the system can detect injected failures.
     """
+    if request.run_rca and not lab_ready():
+        raise HTTPException(status_code=503, detail="Model not loaded.")
     try:
         if request.failure_type == "noise":
             data = failure_simulator.inject_feature_noise(
@@ -503,41 +512,43 @@ async def run_simulation(request: SimulationRequest, db: Session = Depends(get_d
 
 
 @app.post("/ablation")
-async def run_ablation(n_samples: int = Query(500, ge=10, le=1000)):
+def run_ablation(n_samples: int = Query(500, ge=10, le=1000)):
     """
     Run a comprehensive ablation study across 12 failure scenarios
     and 4 distinct RCA configurations. This evaluates synthetic injections only.
     """
+    if not lab_ready():
+        raise HTTPException(status_code=503, detail="Model not loaded.")
     from app.engines.ablation_runner import AblationRunner
     runner = AblationRunner()
     results = runner.run(n_samples=n_samples)
     return results
 
 @app.get("/eval/metrics/eval")
-async def get_evaluation_metrics(db: Session = Depends(get_db)):
+def get_evaluation_metrics(db: Session = Depends(get_db)):
     """
     Return reviewed feedback agreement, with unavailable metrics left null.
     """
-    logs = db.query(RCALog).all()
-    reviewed = [log for log in logs if log.user_feedback in ("accurate", "rejected")]
-    buckets = {i: [] for i in range(10)}
-    for log in reviewed:
-        bucket = min(9, max(0, int(log.confidence_score * 10)))
-        buckets[bucket].append(log)
+    total, avg_score = db.query(func.count(RCALog.id), func.avg(RCALog.confidence_score)).one()
+    bucket = case(*[(RCALog.confidence_score < i / 10, i - 1) for i in range(1, 10)], else_=9)
+    groups = db.query(
+        bucket, func.count(RCALog.id), func.avg(RCALog.confidence_score),
+        func.sum(case((RCALog.user_feedback == "accurate", 1), else_=0)),
+    ).filter(RCALog.user_feedback.in_(("accurate", "rejected"))).group_by(bucket).order_by(bucket).all()
+    reviewed = sum(n for _, n, _, _ in groups)
+    agreed = sum(hits for _, _, _, hits in groups)
     curve = [
-        {"expected_accuracy": round(sum(log.confidence_score for log in items) / len(items), 4),
-         "actual_accuracy": round(sum(log.user_feedback == "accurate" for log in items) / len(items), 4),
-         "sample_size": len(items)}
-        for items in buckets.values() if items
+        {"expected_accuracy": round(score, 4), "actual_accuracy": round(hits / n, 4), "sample_size": n}
+        for _, n, score, hits in groups
     ]
     return {
         "metrics": {
-            "reviewed_agreement_rate": round(sum(log.user_feedback == "accurate" for log in reviewed) / len(reviewed), 4) if reviewed else None,
-            "avg_confidence": round(sum(log.confidence_score for log in logs) / len(logs), 4) if logs else None,
+            "reviewed_agreement_rate": round(agreed / reviewed, 4) if reviewed else None,
+            "avg_confidence": round(avg_score, 4) if total else None,
             "avg_latency_ms": None,
             "false_positive_rate": None,
-            "total_rca_runs": len(logs),
-            "reviewed_count": len(reviewed),
+            "total_rca_runs": total,
+            "reviewed_count": reviewed,
         },
         "calibration_curve": curve,
         "scope": "User feedback agreement is not verified diagnostic accuracy. Latency and false-positive rate require labeled measurements.",
@@ -545,14 +556,14 @@ async def get_evaluation_metrics(db: Session = Depends(get_db)):
 
 
 @app.post("/simulate/fix")
-async def simulate_fix_impact(request: FixSimulationRequest):
+def simulate_fix_impact(request: FixSimulationRequest):
     """
     Simulates the impact of applying a specific fix to a failed dataset.
     """
-    if model is None:
+    if not lab_ready():
         raise HTTPException(status_code=503, detail="Model not loaded.")
         
-    df = pd.DataFrame(request.records)
+    df = pd.DataFrame(request.records, dtype=float)
     feature_cols = rca_engine.feature_cols
     X = df[feature_cols].fillna(0)
     
@@ -585,11 +596,13 @@ async def simulate_fix_impact(request: FixSimulationRequest):
 
 
 @app.post("/benchmark/demo")
-async def run_demo_benchmark():
+def run_demo_benchmark():
     """
     Instantly runs 5 predefined failure scenarios back-to-back.
     Perfect for 1-click execution in technical interviews or demos.
     """
+    if not lab_ready():
+        raise HTTPException(status_code=503, detail="Model not loaded.")
     scenarios = [
         {"type": "skew", "feature": "income", "name": "Feature Drift"},
         {"type": "missing", "feature": "credit_score", "name": "Missing Values"},
@@ -631,10 +644,11 @@ async def run_demo_benchmark():
 
 
 @app.get("/health")
-async def health_check():
+def health_check():
     return {
-        "status": "healthy" if model is not None else "degraded",
+        "status": "healthy" if lab_ready() else "degraded",
         "model_loaded": model is not None,
+        "auth_required": bool(settings.API_KEY),
         "rca_logic_version": settings.RCA_LOGIC_VERSION,
         "model_version": settings.MODEL_VERSION,
         "vector_memory": vector_memory.is_available,

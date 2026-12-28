@@ -10,7 +10,8 @@ RUN mkdir -p backend/data && chown -R appuser:appuser backend model
 USER appuser
 # Generate the deterministic synthetic baseline in the image.
 RUN python model/train_baseline.py
-ENV PYTHONPATH=/home/appuser/app/backend \
+ENV APP_ENV=production \
+    PYTHONPATH=/home/appuser/app/backend \
     DATABASE_URL=sqlite:////home/appuser/app/backend/rca_local.db
 EXPOSE 7860
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]

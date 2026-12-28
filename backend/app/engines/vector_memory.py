@@ -5,7 +5,7 @@ Stores past diagnoses and finds similar historical cases to boost confidence.
 """
 import json
 import hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 
 
@@ -73,7 +73,7 @@ class VectorMemory:
                 "severity": rca_result.get("severity", "unknown"),
                 "confidence_score": rca_result.get("confidence_score", 0),
                 "rca_mode": rca_result.get("rca_mode", "deep"),
-                "timestamp": datetime.utcnow().isoformat(),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "drifted_features": json.dumps(
                     drift_report.get("drifted_features", [])[:5]
                 ),
