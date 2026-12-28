@@ -1,3 +1,4 @@
+import { Toaster, toast } from 'sonner'
 import { base } from './api'
 import { useRef, useState } from 'react'
 import { BookOpen, FlaskConical, FolderClosed, ScanLine, X, Trash2, ArrowUpRight } from 'lucide-react'
@@ -17,6 +18,7 @@ function loadReports() {
 
 export default function App() {
   const [page, setPage] = useState('Investigate')
+  const [returnPage, setReturnPage] = useState('Investigate')
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(loadReports)
   const [error, setError] = useState('')
@@ -27,12 +29,14 @@ export default function App() {
     window.scrollTo(0, 0)
   }
   function open(item) {
+    setReturnPage(page)
     setReport(item)
     go('Report')
   }
   function persist(items) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(items))
+      toast.success(items.length > reports.length ? 'Report saved in this browser' : 'Report deleted')
       setReports(items)
       setError('')
     } catch {
@@ -41,6 +45,7 @@ export default function App() {
   }
   return (
     <>
+      <Toaster closeButton position="bottom-center" />
       <header>
         <div className="wrap top">
           <button className="brand plain" onClick={() => go('Investigate')}>
@@ -59,12 +64,15 @@ export default function App() {
                   className="plain"
                   key={name}
                   aria-current={
-                    page === name || (page === 'Report' && name === 'Investigate') ? 'page' : undefined
+                    page === name || (page === 'Report' && name === returnPage) ? 'page' : undefined
                   }
                   onClick={() => go(name)}
                 >
                   <Icon />
                   {name}
+                  {name === 'Reports' && reports.length > 0 && (
+                    <span className="count">{reports.length}</span>
+                  )}
                 </button>
               ))}
           </nav>
@@ -87,7 +95,8 @@ export default function App() {
           <Report
             key={report.id}
             report={report}
-            back={() => go('Investigate')}
+            back={() => go(returnPage)}
+            backLabel={returnPage === 'Reports' ? 'Reports' : 'Inputs'}
             saved={reports.some((r) => r.id === report.id)}
             save={() => persist([report, ...reports])}
           />
@@ -114,7 +123,7 @@ export default function App() {
                   <ArrowUpRight />
                 </button>
                 <small>{new Date(item.date).toLocaleString()}</small>
-                <b>{item.status}</b>
+                <b className={item.status}>{item.status}</b>
                 <button
                   className="plain"
                   aria-label={`Delete ${item.name}`}

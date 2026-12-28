@@ -97,3 +97,19 @@ test('invalid, incomplete and probability mappings fail', () => {
   assert.throws(() => compare(a, parseCSV('pred,actual\n0.8,1'), labels))
   assert.throws(() => compare(a, parseCSV('pred,actual\n,1'), labels))
 })
+
+import { suggestColumns } from '../src/analysis/columns.js'
+test('suggests only one unambiguous pair, preserving original names', () => {
+  assert.deepEqual(suggestColumns(['ID', 'Predicted', 'Actual']), {
+    prediction: 'Predicted',
+    label: 'Actual',
+  })
+  for (const fields of [
+    ['prediction'],
+    ['prediction', 'pred', 'label'],
+    ['score', 'label'],
+    ['y_pred', 'label', 'y_true'],
+  ]) {
+    assert.deepEqual(suggestColumns(fields), { prediction: '', label: '' })
+  }
+})

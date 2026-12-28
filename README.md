@@ -15,7 +15,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Choose a synthetic example or drop in a healthy baseline and a current export. Align the populations and time windows before interpreting differences. Rows do not need to match. Select both class columns to measure performance or leave both unselected for a data-only comparison.
+Open [localhost:5173](http://localhost:5173). Choose a synthetic example or drop in a healthy baseline and a current export. Align the populations and time windows before interpreting differences. Rows do not need to match. Blue marks the baseline and teal marks the current batch. Swap the files if the order is wrong. The workspace suggests prediction and label columns when it recognizes a single pair. Check the selections, or use **Clear columns** for a data-only comparison. Search by column name and filter input flags separately from group error spikes.
 
 ```csv
 channel,amount,latency_ms,predicted,actual

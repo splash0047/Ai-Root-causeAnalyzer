@@ -16,7 +16,9 @@
     "lucide-react": "^1.96.0",
     "papaparse": "^5.7.2",
     "react": "^19.2.5",
-    "react-dom": "^19.2.5"
+    "react-dom": "^19.2.5",
+    "react-dropzone": "^20.2.3",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

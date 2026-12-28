@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useState } from 'react'
 import { ArrowLeft, Bookmark, Check, ChevronDown, Download } from 'lucide-react'
 
@@ -23,6 +24,7 @@ function exportReport(report) {
   )
   link.download = 'investigation-' + report.date.slice(0, 10) + '.json'
   link.click()
+  toast.success('JSON export started')
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
@@ -35,7 +37,7 @@ function Finding({ field, report, initial }) {
         <strong>{name}</strong>
         <span>
           {flags.join(' · ') || (skipped ? 'Limited' : 'No input flag')}
-          {field.spikes > 0 && <small className="groupNote">Group spike ×{field.spikes}</small>}
+          {field.spikes > 0 && <small className="groupNote">Error spikes · {field.spikes}</small>}
         </span>
         <span className="mono">
           {pct(field.before)} → {pct(field.after)}
@@ -72,7 +74,7 @@ function Finding({ field, report, initial }) {
           ))}
           {field.spikes > 0 && (
             <p>
-              <b>Group errors.</b> Review mislabeled rows and replay the previous model on the same
+              <b>Group errors.</b> Review misclassified rows and replay the previous model on the same
               group. A rise in errors alone does not establish that this input changed.
             </p>
           )}
@@ -82,8 +84,8 @@ function Finding({ field, report, initial }) {
                 <thead>
                   <tr>
                     <th>Group</th>
-                    <th>Baseline share</th>
-                    <th>Current share</th>
+                    <th className="baseline">Baseline share</th>
+                    <th className="current">Current share</th>
                     {report.performance && (
                       <>
                         <th>
@@ -102,7 +104,7 @@ function Finding({ field, report, initial }) {
                       <td data-title="Group">{group}</td>
                       {[before, after].map((value, i) => (
                         <td key={i} data-title={i ? 'Current share' : 'Baseline share'}>
-                          <div className="bar">
+                          <div className={i ? 'bar current' : 'bar baseline'}>
                             <i style={{ width: pct(value.rows / report.rows[i]) }} />
                           </div>
                           {pct(value.rows / report.rows[i])}
@@ -130,20 +132,26 @@ function Finding({ field, report, initial }) {
   )
 }
 
-export default function Report({ report, back, saved, save }) {
+export default function Report({ report, back, backLabel, saved, save }) {
+  const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
   const { fields, performance, rows, flagged, skipped, status } = report
   const spike = fields
     .flatMap((f) => f.groups.map((g) => ({ ...g, name: f.name })))
     .filter((g) => g.spike)
     .sort((a, b) => b.change - a.change)[0]
+  const matching = fields.filter(
+    (f) =>
+      f.name.toLowerCase().includes(search.trim().toLowerCase()) &&
+      (filter === 'all' || (filter === 'flags' ? f.flags.length : f.spikes)),
+  )
   const [a, b] = performance || []
   return (
     <>
       <div className="row toolbar">
         <button className="plain" onClick={back}>
           <ArrowLeft />
-          Inputs
+          {backLabel}
         </button>
         <button onClick={() => exportReport(report)}>
           <Download />
@@ -170,7 +178,7 @@ export default function Report({ report, back, saved, save }) {
       <h1 className="reportTitle">{report.name}</h1>
       <div className="metrics">
         <div>
-          Status<b>{status}</b>
+          Status<b className={status}>{status}</b>
         </div>
         <div>
           Rows · baseline → current<b>{rows.join(' → ')}</b>
@@ -227,8 +235,15 @@ export default function Report({ report, back, saved, save }) {
           </p>
         )}
       </div>
-      <div className="row">
+      <div className="row filters">
         <h2>Field comparison</h2>
+        <input
+          type="search"
+          aria-label="Search columns"
+          placeholder="Search columns"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
         <select
           className="toggle"
           aria-label="Filter fields"
@@ -252,11 +267,10 @@ export default function Report({ report, back, saved, save }) {
             <span>Blanks · before → after</span>
             <span>Distance</span>
           </div>
-          {fields
-            .filter((f) => filter === 'all' || (filter === 'flags' ? f.flags.length : f.spikes))
-            .map((f, i) => (
-              <Finding key={filter + f.name} field={f} report={report} initial={i === 0} />
-            ))}
+          {!matching.length && <p role="status">No columns match this search and filter.</p>}
+          {matching.map((f, i) => (
+            <Finding key={filter + f.name} field={f} report={report} initial={i === 0} />
+          ))}
           <p className="foot">
             Distance excludes blanks. Group shares include all rows.{' '}
             {performance &&

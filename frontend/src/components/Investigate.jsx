@@ -1,105 +1,102 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useImperativeHandle } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
+  ArrowLeftRight,
   CircleHelp,
   Database,
   FileCheck2,
   FileUp,
   Layers,
-  LockKeyhole,
+  ShieldCheck,
   X,
+  RotateCcw,
 } from 'lucide-react'
+import { useDropzone } from 'react-dropzone'
 import { maxBytes } from '../analysis/csv'
+import { suggestColumns } from '../analysis/columns'
 import { examples, exampleFiles } from '../analysis/examples'
 
-// A wireframe of two offset bell curves. Decorative, separate from report data.
-const Signal = memo(function Signal() {
-  return (
-    <svg aria-hidden="true" className="signal" viewBox="0 0 480 150" fill="none">
-      {Array.from({ length: 37 }, (_, i) => {
-        const t = i / 36
-        const curve = Array.from({ length: 161 }, (_, j) => {
-          const x = j * 3
-          const peak = (center, width) => Math.exp(-(((x - center) / width) ** 2))
-          const y =
-            104 +
-            37 * t -
-            (42 + 70 * t) * peak(126 + 75 * t, 54 + 25 * t) -
-            (100 - 78 * t) * peak(303 + 36 * t, 64 - 10 * t)
-          return x + ',' + y.toFixed(2)
-        }).join(' ')
-        return <polyline key={i} points={curve} stroke="currentColor" strokeWidth=".85" />
-      })}
-    </svg>
-  )
-})
-
-function Upload({ index, file, setFile, busy }) {
-  const [over, setOver] = useState(false)
-  const input = useRef(null)
+function Upload({ index, file, setFile, busy, picker, invalid }) {
   const title = index ? 'Current' : 'Baseline'
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    multiple: false,
+    disabled: busy,
+    maxSize: maxBytes,
+    accept: { 'text/csv': ['.csv'] },
+    onDrop: (accepted, rejected) => {
+      if (rejected.length) {
+        const code = rejected[0].errors[0].code
+        invalid(
+          title +
+            ' file: ' +
+            (code === 'file-too-large' ? 'Choose a file up to 10 MiB.' : 'Choose one CSV file.'),
+        )
+      } else if (accepted.length) setFile(accepted[0])
+    },
+  })
+  useImperativeHandle(picker, () => ({ open }), [open])
   return (
-    <section className="upload">
+    <section className={'upload ' + (index ? 'current' : 'baseline')}>
       <div className="row">
-        {index ? <Layers /> : <Database />}
-        <h2>{title}</h2>
-        <small>{index ? '02' : '01'}</small>
+        <span className="fileType">{index ? <Layers /> : <Database />}</span>
+        <div>
+          <h2>{title} dataset</h2>
+          <p>{index ? 'The latest data you want to check.' : 'A reference from a healthy period.'}</p>
+        </div>
       </div>
-      <p>{index ? 'The batch you want to investigate.' : 'A reference batch from a healthy period.'}</p>
-      <input
-        type="file"
-        hidden
-        ref={input}
-        accept=".csv,text/csv"
-        aria-label={title}
-        onChange={(event) => {
-          setFile(event.target.files[0])
-          event.target.value = ''
-        }}
-      />
       <div
-        className={'zone' + (over ? ' over' : '')}
-        onDragOver={(event) => {
-          event.preventDefault()
-          setOver(true)
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault()
-          setOver(false)
-          if (!busy) setFile(event.dataTransfer.files.length === 1 ? event.dataTransfer.files[0] : null)
-        }}
+        {...getRootProps({
+          role: 'button',
+          'aria-label': (file ? 'Replace ' : 'Choose ') + title.toLowerCase() + ' CSV',
+          className: 'zone' + (isDragActive ? ' over' : ''),
+        })}
       >
+        <input {...getInputProps({ 'aria-label': title })} />
         {file ? (
           <>
-            <FileCheck2 size={26} />
+            <FileCheck2 />
             <strong>{file.name}</strong>
             <span>
               {file.count.toLocaleString()} rows · {file.headers.length} columns
             </span>
-            <button className="plain" disabled={busy} onClick={() => setFile(undefined)}>
-              <X />
-              Remove
-            </button>
+            <u>Replace file</u>
           </>
         ) : (
-          <button className="plain pick" disabled={busy} onClick={() => input.current.click()}>
-            <FileUp size={27} strokeWidth={1.5} />
+          <>
+            <FileUp />
             <strong>
-              Drop CSV here or <u>browse</u>
+              {isDragActive ? (
+                'Drop your file now'
+              ) : (
+                <>
+                  Drop CSV here or <u>browse</u>
+                </>
+              )}
             </strong>
             <span>Up to 10 MiB</span>
-          </button>
+          </>
         )}
       </div>
+      {file && (
+        <button
+          className="plain remove"
+          aria-label={'Remove ' + title.toLowerCase()}
+          disabled={busy}
+          onClick={() => setFile(undefined)}
+        >
+          <X />
+        </button>
+      )}
     </section>
   )
 }
 
 export default function Investigate({ open, help, active }) {
   const [files, setFiles] = useState([null, null])
-  const [mapping, setMapping] = useState({ prediction: '', label: '' })
+  const [selected, setMapping] = useState(null)
+  const baselinePicker = useRef(null)
+  const currentPicker = useRef(null)
   const [source, setSource] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -139,11 +136,13 @@ export default function Investigate({ open, help, active }) {
   async function load(index, file) {
     if (file === null) throw Error('Drop a single CSV in each area.')
     if (file?.size > maxBytes) throw Error('Each file must be 10 MiB or smaller.')
-    const parsed = file ? await send({ index, file }) : await send({ index, clear: true })
+    const parsed = await send(file ? { index, file } : { index, clear: true }).catch((e) => {
+      throw Error((index ? 'Current' : 'Baseline') + ' file: ' + e.message)
+    })
     const item = file ? { ...parsed, name: file.name } : null
     setSource(null)
     setFiles((old) => old.map((value, i) => (index === i ? item : value)))
-    setMapping({ prediction: '', label: '' })
+    setMapping(null)
   }
 
   async function run(columns, name, example = false) {
@@ -159,91 +158,151 @@ export default function Investigate({ open, help, active }) {
   }
 
   const ready = files.every(Boolean)
+  const next = files[0] ? currentPicker : baselinePicker
   const common = ready ? files[0].headers.filter((h) => files[1].headers.includes(h)) : []
+  const mapping = selected ?? suggestColumns(common)
+  const incomplete = Boolean(mapping.prediction) !== Boolean(mapping.label)
   return (
     <>
       <div className="hero">
         <div>
-          <h1>New investigation</h1>
+          <h1>Compare datasets</h1>
           <p>
-            Compare two datasets to find drift, data quality issues
-            <br className="wide" /> and changes in model accuracy.
+            Find changes in your data and see where your model
+            <br className="wide" /> makes more mistakes.
           </p>
         </div>
-        <Signal />
+        <img src="./distributions.svg" className="signal" alt="" />
       </div>
-      <div className="pair">
-        {files.map((file, i) => (
-          <Upload key={i} file={file} index={i} setFile={(f) => task(() => load(i, f))} busy={busy} />
-        ))}
-        <span className="bridge">
-          <ArrowRight />
-        </span>
-      </div>
-      {ready && (
-        <section className="mapping">
-          <div>
-            <h3>
-              Classification accuracy <small>Optional</small>
-            </h3>
-            <p>Choose class columns in both files. Leave both blank for drift only.</p>
-          </div>
-          {['prediction', 'label'].map((key) => (
-            <label key={key}>
-              {key === 'label' ? 'Actual label' : 'Prediction'}
-              <select
-                value={mapping[key]}
-                onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
-              >
-                <option value="">No column</option>
-                {common.map((h) => (
-                  <option key={h} disabled={mapping[key === 'label' ? 'prediction' : 'label'] === h}>
-                    {h}
-                  </option>
-                ))}
-              </select>
-            </label>
+      <section className="workspace">
+        <div className="pair">
+          {files.map((file, i) => (
+            <Upload
+              key={i}
+              file={file}
+              index={i}
+              setFile={(f) => task(() => load(i, f))}
+              busy={busy}
+              picker={i ? currentPicker : baselinePicker}
+              invalid={setError}
+            />
           ))}
-        </section>
-      )}
-      {files.some(Boolean) && (
-        <button
-          className="plain reset"
-          disabled={busy}
-          onClick={() =>
-            task(async () => {
-              await load(0, undefined)
-              await load(1, undefined)
-            })
-          }
-        >
-          Clear both files
-        </button>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <div className="actions row">
-        <span>
-          <LockKeyhole />
-          Files stay in your browser
-        </span>
-        <button className="plain" onClick={help}>
-          <CircleHelp />
-          CSV format
-        </button>
-        <button
-          className="primary"
-          disabled={!ready || busy}
-          onClick={() =>
-            task(() => run(mapping, source || files[1].name + ' vs ' + files[0].name, Boolean(source)))
-          }
-        >
-          {busy ? 'Processing…' : 'Run analysis'}
-          <ArrowRight />
-        </button>
-      </div>
+          {ready && (
+            <button
+              className="bridge"
+              title="Swap datasets"
+              aria-label="Swap datasets"
+              disabled={busy}
+              onClick={() =>
+                task(async () => {
+                  await send({ swap: true })
+                  setFiles([...files].reverse())
+                  if (source)
+                    setSource(
+                      source.endsWith(' (reversed)') ? source.slice(0, -11) : source + ' (reversed)',
+                    )
+                })
+              }
+            >
+              <ArrowLeftRight />
+            </button>
+          )}
+        </div>
+        {ready && (
+          <section className="mapping">
+            <div>
+              <h3>
+                Check model accuracy <small>Optional</small>
+              </h3>
+              <p>
+                {!common.length
+                  ? 'No matching headers. Only schema changes can be checked.'
+                  : incomplete
+                    ? 'Select the other column or clear both to skip accuracy.'
+                    : !selected && mapping.prediction
+                      ? 'We found a matching pair. Check the selections before running.'
+                      : 'Choose class labels from both files, or leave both blank.'}
+              </p>
+            </div>
+            {['prediction', 'label'].map((key) => (
+              <label key={key}>
+                {key === 'label' ? 'Actual label' : 'Prediction'}
+                <select
+                  disabled={busy || !common.length}
+                  value={mapping[key]}
+                  onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
+                >
+                  <option value="">No column</option>
+                  {common.map((h) => (
+                    <option key={h} disabled={mapping[key === 'label' ? 'prediction' : 'label'] === h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+            {(mapping.prediction || mapping.label) && (
+              <button
+                className="plain"
+                disabled={busy}
+                onClick={() => setMapping({ prediction: '', label: '' })}
+              >
+                Clear columns
+              </button>
+            )}
+          </section>
+        )}
+        {error && <p role="alert">{error}</p>}
+        <div className="actions row">
+          <span>
+            <ShieldCheck />
+            Files stay in your browser
+          </span>
+          <button className="plain" onClick={help}>
+            <CircleHelp />
+            CSV format
+          </button>
+          {files.some(Boolean) && (
+            <button
+              className="plain reset"
+              disabled={busy}
+              onClick={() =>
+                task(async () => {
+                  await load(0, undefined)
+                  await load(1, undefined)
+                })
+              }
+            >
+              <RotateCcw />
+              Start over
+            </button>
+          )}
+          <button
+            className="primary"
+            disabled={busy || incomplete}
+            onClick={() =>
+              ready
+                ? task(() =>
+                    run(mapping, source || files[1].name + ' vs ' + files[0].name, Boolean(source)),
+                  )
+                : next.current.open()
+            }
+          >
+            {busy
+              ? 'Processing…'
+              : ready
+                ? 'Run analysis'
+                : files[0]
+                  ? 'Choose current CSV'
+                  : 'Choose baseline CSV'}
+            <ArrowRight />
+          </button>
+        </div>
+      </section>
       {!files.some(Boolean) && (
         <section className="samples">
           <h2>Try an example</h2>
+          <p>Explore a sample report without a CSV.</p>
           <div className="examples">
             {examples.map(([title, subtitle], i) => (
               <button
