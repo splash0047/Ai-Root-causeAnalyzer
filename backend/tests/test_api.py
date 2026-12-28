@@ -146,8 +146,7 @@ class TestSimulation:
             "n_samples": 100,
             "run_rca": True,
         })
-        # Missing values may cause 200 or 400 depending on data state
-        assert r.status_code in [200, 400]
+        assert r.status_code == 200
 
     def test_invalid_failure_type(self):
         r = client.post("/simulate", json={

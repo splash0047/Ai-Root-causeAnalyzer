@@ -1,126 +1,127 @@
-# AI Root Cause Analyzer
+---
+title: Rootcause Model Lab
+emoji: 📈
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
 
-A research prototype for investigating failures of a **synthetic loan default classifier**. It accepts a batch of tabular records, compares their features with a training baseline, checks data quality, calculates model attributions, and ranks possible explanations. The React UI exposes a simulator, history, and a controlled ablation exercise.
+# Rootcause · ML batch diagnostics
 
-**Status:** portfolio demo. The training data and injected failures are synthetic. Diagnostic scores have not been calibrated against independent incident labels. This is not a production monitoring or lending decision system.
+Compare two CSV exports to investigate a model regression. Find changes in schema, missingness and feature distributions. When predicted and observed classes are available, measure the accuracy drop and identify groups where the error rate rose disproportionately.
 
-## Architecture
+The main workflow runs in a browser worker or through a Node CLI. Both use the same [comparison engine](frontend/src/analysis/compare.js). The optional Python lab runs XGBoost and SHAP experiments on synthetic loan data. It never receives the files selected in Investigate.
 
-![Current system architecture](docs/architecture/architecture.svg)
+## Run the workspace
 
-[Download the interactive Archify diagram (open locally)](docs/architecture/architecture.html) · [View the source specification](docs/architecture/architecture.json)
+Use Node 22.12+ and npm.
 
-This diagram maps the components present in the repository. Optional integrations and implementation limits are called out in the diagram.
-
-## What is implemented
-
-| Component | Behavior | Boundary |
-| --- | --- | --- |
-| Model | XGBoost trained on 5,000 generated loan records | No external credit dataset or field validation |
-| Integrity and drift | Missing, duplicate, schema and range checks; KS-based distribution comparisons | Batch checks, not streaming monitoring |
-| RCA | SHAP feature ranking, median feature substitutions, feature-pair tests | Substitution reveals model sensitivity, not real-world causality |
-| Explanations | Gemini 2.0 Flash with GPT-4o-mini fallback | Without credentials, returns deterministic text |
-| Case memory | Optional Pinecone integrated-inference index | Disabled without configured credentials and index |
-| Persistence | SQLAlchemy with local SQLite by default | No user accounts or tenancy |
-| UI | React 19, Vite 8, Recharts | Illustrations in `docs/screenshots` are SVG mockups |
-
-The request path is: `POST /rca` → schema validation → model predictions → integrity and drift reports → optional Pinecone lookup → RCA scoring → optional LLM explanation → SQL log → optional case storage. The API also provides synthetic failure injection, feedback, and a staged ablation runner.
-
-The weighted `confidence_score` is a **diagnostic score**. It is not a calibrated probability that a root-cause assertion is correct.
-
-## Run locally
-
-**Prerequisites:** Python 3.10 (the CI version), Node 22+, npm. The project trains a small deterministic synthetic model before starting the API.
-
-```bash
+```sh
 git clone https://github.com/splash0047/Ai-Root-causeAnalyzer.git
-cd Ai-Root-causeAnalyzer
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r backend/requirements.txt
-python model/train_baseline.py
-cd backend
-uvicorn app.main:app --reload --port 8000
-```
-
-In another terminal:
-
-```bash
-cd frontend
+cd Ai-Root-causeAnalyzer/frontend
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`, `http://localhost:8000/docs`, or `http://localhost:8000/health`. A working API health response has `model_loaded: true`; without the generated model it reports `degraded`.
+Open [localhost:5173](http://localhost:5173). Choose a synthetic example or drop in a healthy baseline and a current export. Align the populations and time windows before interpreting differences. Rows do not need to match. Blue marks the baseline and teal marks the current batch. Swap the files if the order is wrong. The workspace suggests prediction and label columns when it recognizes a single pair. Check the selections, or use **Clear columns** for a data-only comparison. Search by column name and filter input flags separately from group error spikes.
 
-Alternatively, `docker compose up --build` builds the synthetic baseline into the backend image and serves the frontend at `http://localhost:5173`. The Compose demo persists its SQLite database in the `rca_data` volume. It has no Postgres or Redis service.
-
-### Configuration
-
-Defaults allow the local synthetic demo. Copy `backend/.env.example` to `backend/.env` only if you need to set optional services or a different database. Do not commit real keys.
-
-| Variable | Use |
-| --- | --- |
-| `DATABASE_URL` | SQLAlchemy URL; defaults to local SQLite |
-| `CORS_ORIGINS` | Comma-separated frontend origins; defaults to localhost:5173 |
-| `APP_ENV` | Set to `production` to fail when a configured Postgres connection is unavailable instead of silently falling back to SQLite |
-| `GEMINI_API_KEY`, `OPENAI_API_KEY` | Optional explanation providers |
-| `PINECONE_API_KEY`, `PINECONE_INDEX_NAME` | Optional integrated-inference index configured with a `diagnosis_text` source field |
-| `VITE_API_BASE_URL` | Frontend build-time API URL; defaults to localhost:8000 |
-
-The API currently has no authentication. Do not expose it to untrusted users; put access controls and request limits at a gateway before using a publicly reachable deployment. The GitHub Pages workflow builds the frontend, but it needs a reachable API URL for interactive use. A successful deployment workflow does not establish backend runtime availability.
-
-## Example: investigate a batch
-
-Send `POST /rca` with `records` containing exactly the nine numeric model features: `age`, `income`, `credit_score`, `loan_amount`, `employment_years`, `num_credit_lines`, `debt_to_income`, `has_mortgage`, `loan_purpose_encoded`. `actuals` is optional but, if supplied, must contain one binary label per record. The maximum batch size is 1,000. Select `mode: "lightweight"` for integrity and drift only, or `"deep"` for SHAP and model sensitivity checks. See `/docs` for request schemas and response examples.
-
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /ingest` | Store predictions and optional labels |
-| `POST /rca` | Analyze and store a batch diagnosis |
-| `GET /metrics` | Model metrics over ingested records with labels |
-| `GET /rca/history` | Recent diagnoses |
-| `POST /feedback` | Mark a diagnosis accurate or rejected |
-| `POST /simulate` | Generate one of six synthetic failure types |
-| `POST /simulate/fix` | Compare model outputs under a local feature substitution, optionally against supplied labels |
-| `POST /ablation` | Compare four engine configurations on twelve injected failures |
-| `GET /eval/metrics/eval` | Feedback counts and agreement; unsupported metrics are unavailable |
-| `GET /health` | Model and optional-service status |
-
-## What the ablation measures
-
-`POST /ablation?n_samples=50` uses twelve deterministic synthetic injections. For each configuration, a *hit* means the injected feature appears in the top three ranked features; for a label flip it checks the broad concept-drift diagnosis. The denominator is twelve scenarios. This is a **top-three synthetic hit rate**, not field RCA accuracy.
-
-The configurations enable distinct stages: (1) integrity and drift, (2) SHAP, (3) median-substitution model sensitivity, (4) interaction tests. Pinecone and LLM explanations are **not** part of this comparison. The endpoint reports per-scenario results, errors, component flags, and engine-only elapsed time. No false-positive rate can be inferred because this suite contains no unmodified control incidents. Do not compare its timings with full request latency.
-
-Run and save the complete report from the backend directory:
-
-```bash
-python -m scripts.run_synthetic_ablation --n-samples 50 --output ../docs/evaluation/my-ablation.json
+```csv
+channel,amount,latency_ms,predicted,actual
+web,24.00,137,accept,accept
+mobile,41.50,234,decline,accept
 ```
 
-An [example raw report](docs/evaluation/synthetic-ablation-example.json) records package versions, input hashes, all 48 scenario/configuration outcomes, and the execution environment. In that Python 3.12 run, the four configurations hit **10/12, 9/12, 9/12, and 9/12** scenarios respectively. The added stages did not improve this metric. Results may differ with dependency versions, and the generated baseline includes the same distribution used by the simulator. These results are not external validation.
+- **CSV format.** Use comma-separated UTF-8, one unique header per column and consistent row widths. Each file supports 10 MiB, 50,000 rows, 100 columns and one million cells, with up to 1,024 characters per cell. Trimmed empty strings count as missing. Other strings such as NA are literal values.
+- **Classes.** Use case-sensitive class names or integer IDs in both windows. Convert probabilities to classes with the same threshold before export. Rows with either value missing are excluded from accuracy. Check coverage before interpreting a change.
+- **Privacy.** The browser retains inputs in worker memory until cleared or reloaded. Saving a report explicitly writes aggregates, file and column names, group values and numeric boundaries to local storage on this origin. Exports may include sensitive categories. Remove IDs and sensitive columns before use. Delete saved reports in Reports. Local storage is shared with other scripts on the same origin and has a browser-specific quota.
+- **Deployment.** Serve the contents of `frontend/dist` after `npm run build`. The browser workspace needs no database or API. A static build shows Model lab only if you supply a public `VITE_API_BASE_URL` at build time. Set the matching GitHub Actions secret to enable it on Pages. Never put an API key in a Vite variable.
+
+## Run on a schedule or in CI
+
+From `frontend`, pass baseline and current files followed by the optional prediction and actual column names.
+
+```sh
+node compare.mjs before.csv after.csv predicted actual > report.json
+```
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | Stable under the configured checks |
+| 1 | Invalid input or execution failure. See stderr |
+| 2 | Review at least one input flag, group spike or accuracy regression |
+| 3 | Limited evidence with no review trigger |
+
+### Interpreting a report
+
+| Signal | Default rule | First investigation |
+| --- | --- | --- |
+| Contract | Added, removed, newly populated or empty column, or inferred type change | Compare producer and consumer schemas |
+| Missing data | Blank rate up at least 5 percentage points | Check joins, delayed partitions and missing keys |
+| Numeric shift | Two-sample KS distance at least 0.20 | Inspect quartiles, units and feature transforms |
+| Category shift | Total variation distance at least 0.20 | Compare population mix and category mappings |
+| Accuracy | Drop of at least 5 percentage points | Verify class mapping, label coverage and model release |
+| Group error | Error increase at least 10 points beyond any batch-wide increase, with 20 scored rows per group per file | Review errors within the group and rerun the previous model on those rows |
+
+Distribution checks exclude blanks and require 30 observed values on each side. All finite decimal values imply a numeric field. Numeric IDs can therefore look continuous. Category comparisons skip more than 50 distinct values or more than a fifth of the smaller nonblank sample. Numeric groups use the baseline quartiles. Group error spikes are reported separately from input changes. Groups can overlap.
+
+For shifted numeric fields, the engine checks factors of 10, 100 and 1,000 in both directions. A hint requires three quartile ratios within 5% of the factor, a residual KS distance below 0.20 and a reduction of at least 0.15. The engine leaves the source untouched. Recheck the upstream transformation before deploying a fix.
+
+These thresholds are screening heuristics. Sampling noise, repeated comparisons, seasonality, class imbalance and incomplete labels can distort results. Confirm hypotheses independently. There is no calibrated probability of causation or continuous monitoring service.
+
+### Reproduce a unit error
+
+After installing both sets of dependencies, run `python backend/scripts/check_csv_regression.py` from the repository root. It trains a logistic classifier on 78 Wine records, predicts the same held-out 100 rows twice and multiplies the alcohol input by 100 in the second pass. In a local run, accuracy fell from 95% to 33%. Only alcohol triggered an input flag. Reversing the scaling reduced its KS distance from 1 to 0. This controlled regression check uses an injected failure. It does not measure field diagnostic accuracy.
+
+## Optional model lab
+
+From the repository root, run `docker compose up --build` for the local development configuration. Compose binds the API and frontend to loopback, stores SQLite in a named volume and explicitly selects development mode. Alternatively use Python 3.10–3.12 and start the API in a second terminal.
+
+```sh
+python -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt pytest
+python model/train_baseline.py
+cd backend
+uvicorn app.main:app --port 8000
+```
+
+The lab simulates six data failures, tests median or zero substitutions, benchmarks the engine, runs ablations and reviews stored API diagnoses. Its synthetic classifier has no validation for lending decisions. The weighted score is an uncalibrated diagnostic signal. Positive predictions are the subset used for sensitivity tests. A prediction flip measures sensitivity only.
+
+| Endpoint | Scope |
+| --- | --- |
+| GET /health | Public readiness information. Check status and model_loaded |
+| POST /ingest | Store model outputs, optional labels, anomaly score and batch metadata. New records omit raw features |
+| GET /metrics | Accuracy, F1 and anomaly summaries over labeled predictions from the last 1–720 hours |
+| POST /rca | Analyze and save a loan-model diagnosis in lightweight or deep mode |
+| GET /rca/history | Latest 1–100 diagnoses, optionally filtered by severity |
+| POST /feedback | Record a review without changing runtime weights |
+| GET /eval/metrics/eval | Review agreement and score buckets |
+| POST /simulate, /simulate/fix | Generate a failure or measure sensitivity to a substitution |
+| POST /benchmark/demo, /ablation | Synthetic experiments. Ablation reports top-three hits over twelve injected scenarios for each of four configurations |
+
+The lab API expects up to 1,000 records with exactly these numeric or null fields. Optional actuals must contain one integer 0 or 1 per row. Use [the development API docs](http://localhost:8000/docs) for examples.
+
+```text
+age, income, credit_score, loan_amount, employment_years, num_credit_lines,
+debt_to_income, has_mortgage, loan_purpose_encoded
+```
+
+### Before deploying the backend
+
+- The standalone Docker image defaults to `APP_ENV=production`. Set a random `RCA_API_KEY` of at least 32 characters in the server secret store **before deploying**, including on Hugging Face Spaces if using the repository sync workflow. Without it the production process refuses to start. All routes except health require `Authorization: Bearer <key>` when configured. The lab UI accepts the key in memory. POST requests are limited to 2 MiB.
+- Set `CORS_ORIGINS` to the exact allowed frontend origins and `DATABASE_URL` to a persistent SQLAlchemy database. Configured PostgreSQL failure stops startup in production. Existing SQL data is unchanged, including historical raw inputs. Plan retention and backups separately.
+- Use a TLS gateway with request throttling and concurrency limits. This is a shared-key, single-workspace API. Every key holder can read the same history and submit feedback. Isolate different teams and use an identity-aware gateway for individual access. Long-running ablations consume worker resources.
+- Optional `GEMINI_API_KEY`, `OPENAI_API_KEY` and `PINECONE_API_KEY` enable third-party processing of lab diagnostic context. Configure `PINECONE_INDEX_NAME` with integrated inference on `diagnosis_text`. Keep these unset unless that transfer is appropriate. See [configuration](backend/.env.example).
 
 ## Verification
 
-```bash
+```sh
 python model/train_baseline.py
-cd backend
-python -m pytest tests/ -v
-cd ../frontend
-npm ci
-npm run lint
-npm run build
+(cd backend && python -m pytest tests -q)
+(cd frontend && npm ci && npm test && npm run lint && npm run build)
+python backend/scripts/check_csv_regression.py
 ```
 
-GitHub Actions performs model training, backend tests, and a frontend build. Tests cover API happy paths and selected validation failures. Optional external provider integrations and a deployed production stack require separate verification.
-
-## Known limitations
-
-- No independent incident corpus, verified root-cause labels, measured time savings, or calibrated RCA confidence.
-- An observed model prediction flip under a synthetic feature substitution is **not** proof of a causal relationship.
-- Optional LLM and memory services can fail or be disabled without preventing the statistical demo from running.
-- The implementation uses blocking model and provider work in request handlers; large-scale serving, authentication, schema migrations, and long-running job orchestration remain future engineering work.
-- SVGs under `docs/screenshots` illustrate intended screens; they are not captured from a deployed session.
-
-For a credible next evaluation, collect held-out failure and no-failure incidents with independently reviewed causes, freeze the scoring protocol, compare distinct engine configurations, and report counts, uncertainty, latency distributions, and negative results.
+The [engineering review](docs/engineering-review.md) describes failure cases and regression coverage. Older architecture diagrams, UI mockups, planning documents and archived synthetic benchmark results describe the original prototype.

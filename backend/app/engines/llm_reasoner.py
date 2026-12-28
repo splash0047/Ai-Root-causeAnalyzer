@@ -34,7 +34,7 @@ class LLMReasoner:
         if self._openai_client is None and self.openai_api_key:
             try:
                 from openai import OpenAI
-                self._openai_client = OpenAI(api_key=self.openai_api_key)
+                self._openai_client = OpenAI(api_key=self.openai_api_key, timeout=12, max_retries=0)
             except Exception as e:
                 print(f"[LLMReasoner] OpenAI init failed: {e}")
 
@@ -139,7 +139,7 @@ Respond in EXACTLY this JSON format (no markdown, no code blocks):
             return None
 
         try:
-            response = self._gemini_model.generate_content(prompt)
+            response = self._gemini_model.generate_content(prompt, request_options={"timeout": 12})
             text = response.text.strip()
             return self._parse_llm_response(text)
         except Exception as e:
@@ -178,6 +178,10 @@ Respond in EXACTLY this JSON format (no markdown, no code blocks):
 
         try:
             parsed = json.loads(text)
+            if not isinstance(parsed, dict) or not all(isinstance(parsed.get(k), str) for k in (
+                "explanation", "suggested_fix", "confidence_reasoning"
+            )):
+                return None
             return {
                 "explanation": parsed.get("explanation", ""),
                 "suggested_fix": parsed.get("suggested_fix", ""),

@@ -26,9 +26,9 @@ class TracerMiddleware(BaseHTTPMiddleware):
         start = time.time()
         method = request.method
         path = request.url.path
-        query = str(request.url.query) if request.url.query else ""
 
-        logger.info(f"[{trace_id}] ▶ {method} {path}{'?' + query if query else ''}")
+
+        logger.info(f"[{trace_id}] ▶ {method} {path}")
 
         try:
             response = await call_next(request)
@@ -48,6 +48,6 @@ class TracerMiddleware(BaseHTTPMiddleware):
         except Exception as e:
             elapsed = round((time.time() - start) * 1000, 1)
             logger.error(
-                f"[{trace_id}] ❌ ERROR │ {elapsed}ms │ {method} {path} │ {str(e)}"
+                f"[{trace_id}] ❌ ERROR │ {elapsed}ms │ {method} {path} │ {type(e).__name__}"
             )
             raise

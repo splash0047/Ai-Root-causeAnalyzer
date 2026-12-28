@@ -18,7 +18,10 @@ class Settings:
     CORS_ORIGINS: list[str] = [origin.strip() for origin in os.getenv(
         "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",") if origin.strip()]
-    APP_ENV: str = os.getenv("APP_ENV", "development")
+    APP_ENV: str = os.getenv("APP_ENV", "development").strip().lower()
+    API_KEY: str = os.getenv("RCA_API_KEY", "").strip()
+    if APP_ENV == "production" and len(API_KEY) < 32:
+        raise RuntimeError("Production requires RCA_API_KEY of at least 32 characters")
     # --- Database ---
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./rca_local.db")
 
@@ -36,7 +39,7 @@ class Settings:
     FEEDBACK_MAX_WEIGHT_DELTA: float = float(os.getenv("FEEDBACK_MAX_WEIGHT_DELTA", "0.05"))
 
     # --- RCA Versioning ---
-    RCA_LOGIC_VERSION: str = "v1.0"
+    RCA_LOGIC_VERSION: str = "v1.1"
     MODEL_VERSION: str = "v1.0"
 
     # --- Drift Thresholds ---

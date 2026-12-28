@@ -36,7 +36,7 @@ class FailureSimulator:
         Inject noise by randomizing a specific feature's distribution.
         The noise_factor controls how far from normal the distribution shifts.
         """
-        np.random.seed(seed)
+        rng = np.random.default_rng(seed)
         data = self._get_sample(n_samples)
         stats = self.training_stats.get("feature_stats", {}).get(feature, {})
 
@@ -45,7 +45,7 @@ class FailureSimulator:
 
         # Shift the mean by noise_factor standard deviations
         shifted_mean = stats["mean"] + noise_factor * stats["std"]
-        data[feature] = np.random.normal(shifted_mean, stats["std"], len(data))
+        data[feature] = rng.normal(shifted_mean, stats["std"], len(data))
 
         return data
 
@@ -72,16 +72,16 @@ class FailureSimulator:
         """
         Artificially push a feature's distribution to one extreme.
         """
-        np.random.seed(seed)
+        rng = np.random.default_rng(seed)
         data = self._get_sample(n_samples)
         stats = self.training_stats.get("feature_stats", {}).get(feature, {})
 
         if skew_direction == "high":
             target_value = stats.get("q75", stats.get("mean", 0)) * 1.5
-            data[feature] = np.random.normal(target_value, stats.get("std", 1) * 0.3, len(data))
+            data[feature] = rng.normal(target_value, stats.get("std", 1) * 0.3, len(data))
         else:
             target_value = stats.get("q25", stats.get("mean", 0)) * 0.5
-            data[feature] = np.random.normal(target_value, stats.get("std", 1) * 0.3, len(data))
+            data[feature] = rng.normal(target_value, stats.get("std", 1) * 0.3, len(data))
 
         return data
 
@@ -91,7 +91,7 @@ class FailureSimulator:
         Create a correlated shift in two features simultaneously
         to test interaction detection.
         """
-        np.random.seed(seed)
+        rng = np.random.default_rng(seed)
         data = self._get_sample(n_samples)
         stats1 = self.training_stats.get("feature_stats", {}).get(feature1, {})
         stats2 = self.training_stats.get("feature_stats", {}).get(feature2, {})
@@ -100,10 +100,10 @@ class FailureSimulator:
             raise ValueError("Training stats missing for interaction features")
 
         # Shift both features in opposite extremes
-        data[feature1] = np.random.normal(
+        data[feature1] = rng.normal(
             stats1["mean"] + 2 * stats1["std"], stats1["std"] * 0.5, len(data)
         )
-        data[feature2] = np.random.normal(
+        data[feature2] = rng.normal(
             stats2["mean"] - 2 * stats2["std"], stats2["std"] * 0.5, len(data)
         )
 
@@ -114,11 +114,11 @@ class FailureSimulator:
         Simulate concept drift: keep feature distributions the same,
         but flip the target labels (the underlying relationship changes).
         """
-        np.random.seed(seed)
+        rng = np.random.default_rng(seed)
         data = self._get_sample(n_samples)
 
         # Flip a percentage of labels to simulate concept shift
-        flip_mask = np.random.random(len(data)) < 0.3
+        flip_mask = rng.random(len(data)) < 0.3
         if "default" in data.columns:
             data.loc[flip_mask, "default"] = 1 - data.loc[flip_mask, "default"]
 
@@ -127,12 +127,12 @@ class FailureSimulator:
     def inject_missing_values(self, features: list, missing_rate: float = 0.3,
                                n_samples: int = 500, seed: int = 99) -> pd.DataFrame:
         """Randomly set values to NaN across multiple features."""
-        np.random.seed(seed)
+        rng = np.random.default_rng(seed)
         data = self._get_sample(n_samples)
 
         for feature in features:
             if feature in data.columns:
-                mask = np.random.random(len(data)) < missing_rate
+                mask = rng.random(len(data)) < missing_rate
                 data.loc[mask, feature] = np.nan
 
         return data
