@@ -1,3 +1,5 @@
+import DataImport from './DataImport'
+import Diagnostics from './Diagnostics'
 import { useEffect, useRef, useState, useImperativeHandle } from 'react'
 import {
   ArrowRight,
@@ -17,20 +19,26 @@ import { maxBytes } from '../analysis/csv'
 import { suggestColumns } from '../analysis/columns'
 import { examples, exampleFiles } from '../analysis/examples'
 
-function Upload({ index, file, setFile, busy, picker, invalid }) {
+function Upload({ index, file, setFile, busy, picker, invalid, onImport }) {
   const title = index ? 'Current' : 'Baseline'
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     multiple: false,
     disabled: busy,
     maxSize: maxBytes,
-    accept: { 'text/csv': ['.csv'] },
+    accept: {
+      'text/csv': ['.csv'],
+      'application/json': ['.json'],
+      'text/tab-separated-values': ['.tsv'],
+    },
     onDrop: (accepted, rejected) => {
       if (rejected.length) {
         const code = rejected[0].errors[0].code
         invalid(
           title +
             ' file: ' +
-            (code === 'file-too-large' ? 'Choose a file up to 10 MiB.' : 'Choose one CSV file.'),
+            (code === 'file-too-large'
+              ? 'Choose a file up to 10 MiB.'
+              : 'Choose one CSV, TSV or JSON file.'),
         )
       } else if (accepted.length) setFile(accepted[0])
     },
@@ -48,7 +56,7 @@ function Upload({ index, file, setFile, busy, picker, invalid }) {
       <div
         {...getRootProps({
           role: 'button',
-          'aria-label': (file ? 'Replace ' : 'Choose ') + title.toLowerCase() + ' CSV',
+          'aria-label': (file ? 'Replace ' : 'Choose ') + title.toLowerCase() + ' dataset',
           className: 'zone' + (isDragActive ? ' over' : ''),
         })}
       >
@@ -70,14 +78,15 @@ function Upload({ index, file, setFile, busy, picker, invalid }) {
                 'Drop your file now'
               ) : (
                 <>
-                  Drop CSV here or <u>browse</u>
+                  Drop a file or <u>browse</u>
                 </>
               )}
             </strong>
-            <span>Up to 10 MiB</span>
+            <span>CSV, TSV or JSON · 10 MiB</span>
           </>
         )}
       </div>
+      <DataImport title={title} busy={busy} onImport={onImport} />
       {file && (
         <button
           className="plain remove"
@@ -118,14 +127,18 @@ export default function Investigate({ open, help, active }) {
     })
   }
 
-  async function task(action) {
-    if (pending.current) return
+  async function task(action, propagate = false) {
+    if (pending.current) {
+      if (propagate) throw Error('Please wait until the current task finishes.')
+      return
+    }
     pending.current = true
     setBusy(true)
     setError('')
     try {
       await action()
     } catch (e) {
+      if (propagate) throw e
       setError(e.message)
     } finally {
       setBusy(false)
@@ -134,7 +147,7 @@ export default function Investigate({ open, help, active }) {
   }
 
   async function load(index, file) {
-    if (file === null) throw Error('Drop a single CSV in each area.')
+    if (file === null) throw Error('Drop a single file in each area.')
     if (file?.size > maxBytes) throw Error('Each file must be 10 MiB or smaller.')
     const parsed = await send(file ? { index, file } : { index, clear: true }).catch((e) => {
       throw Error((index ? 'Current' : 'Baseline') + ' file: ' + e.message)
@@ -166,181 +179,181 @@ export default function Investigate({ open, help, active }) {
     <>
       <div className="hero">
         <div>
-          <h1>Compare datasets</h1>
-          <p>
-            Find changes in your data and see where your model
-            <br className="wide" /> makes more mistakes.
-          </p>
+          <h1>Investigate a failure</h1>
+          <p>Compare model inputs, trace a failed build or inspect an error log.</p>
         </div>
         <img src="./distributions.svg" className="signal" alt="" />
       </div>
-      <section className="workspace">
-        <div className="pair">
-          {files.map((file, i) => (
-            <Upload
-              key={i}
-              file={file}
-              index={i}
-              setFile={(f) => task(() => load(i, f))}
-              busy={busy}
-              picker={i ? currentPicker : baselinePicker}
-              invalid={setError}
-            />
-          ))}
-          {ready && (
-            <button
-              className="bridge"
-              title="Swap datasets"
-              aria-label="Swap datasets"
-              disabled={busy}
-              onClick={() =>
-                task(async () => {
-                  await send({ swap: true })
-                  setFiles([...files].reverse())
-                  if (source)
-                    setSource(
-                      source.endsWith(' (reversed)') ? source.slice(0, -11) : source + ' (reversed)',
-                    )
-                })
-              }
-            >
-              <ArrowLeftRight />
-            </button>
-          )}
-        </div>
-        {ready && (
-          <section className="mapping">
-            <div>
-              <h3>
-                Check model accuracy <small>Optional</small>
-              </h3>
-              <p>
-                {!common.length
-                  ? 'No matching headers. Only schema changes can be checked.'
-                  : incomplete
-                    ? 'Select the other column or clear both to skip accuracy.'
-                    : !selected && mapping.prediction
-                      ? 'We found a matching pair. Check the selections before running.'
-                      : 'Choose class labels from both files, or leave both blank.'}
-              </p>
-            </div>
-            {['prediction', 'label'].map((key) => (
-              <label key={key}>
-                {key === 'label' ? 'Actual label' : 'Prediction'}
-                <select
-                  disabled={busy || !common.length}
-                  value={mapping[key]}
-                  onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
-                >
-                  <option value="">No column</option>
-                  {common.map((h) => (
-                    <option key={h} disabled={mapping[key === 'label' ? 'prediction' : 'label'] === h}>
-                      {h}
-                    </option>
-                  ))}
-                </select>
-              </label>
+      <Diagnostics>
+        <section className="workspace">
+          <div className="pair">
+            {files.map((file, i) => (
+              <Upload
+                key={i}
+                file={file}
+                index={i}
+                setFile={(f) => task(() => load(i, f))}
+                busy={busy}
+                picker={i ? currentPicker : baselinePicker}
+                invalid={setError}
+                onImport={(f) => task(() => load(i, f), true)}
+              />
             ))}
-            {(mapping.prediction || mapping.label) && (
+            {ready && (
               <button
-                className="plain"
-                disabled={busy}
-                onClick={() => setMapping({ prediction: '', label: '' })}
-              >
-                Clear columns
-              </button>
-            )}
-          </section>
-        )}
-        {error && <p role="alert">{error}</p>}
-        <div className="actions row">
-          <span>
-            <ShieldCheck />
-            Files stay in your browser
-          </span>
-          <button className="plain" onClick={help}>
-            <CircleHelp />
-            CSV format
-          </button>
-          {files.some(Boolean) && (
-            <button
-              className="plain reset"
-              disabled={busy}
-              onClick={() =>
-                task(async () => {
-                  await load(0, undefined)
-                  await load(1, undefined)
-                })
-              }
-            >
-              <RotateCcw />
-              Start over
-            </button>
-          )}
-          <button
-            className="primary"
-            disabled={busy || incomplete}
-            onClick={() =>
-              ready
-                ? task(() =>
-                    run(mapping, source || files[1].name + ' vs ' + files[0].name, Boolean(source)),
-                  )
-                : next.current.open()
-            }
-          >
-            {busy
-              ? 'Processing…'
-              : ready
-                ? 'Run analysis'
-                : files[0]
-                  ? 'Choose current CSV'
-                  : 'Choose baseline CSV'}
-            <ArrowRight />
-          </button>
-        </div>
-      </section>
-      {!files.some(Boolean) && (
-        <section className="samples">
-          <h2>Try an example</h2>
-          <p>Explore a sample report without a CSV.</p>
-          <div className="examples">
-            {examples.map(([title, subtitle], i) => (
-              <button
-                key={title}
+                className="bridge"
+                title="Swap datasets"
+                aria-label="Swap datasets"
                 disabled={busy}
                 onClick={() =>
                   task(async () => {
-                    const pair = exampleFiles(i)
-                    const cols = i
-                      ? { prediction: '', label: '' }
-                      : { prediction: 'prediction', label: 'actual' }
-                    await load(0, pair[0])
-                    await load(1, pair[1])
-                    setMapping(cols)
-                    setSource(title)
-                    await run(cols, title, true)
+                    await send({ swap: true })
+                    setFiles([...files].reverse())
+                    if (source)
+                      setSource(
+                        source.endsWith(' (reversed)') ? source.slice(0, -11) : source + ' (reversed)',
+                      )
                   })
                 }
               >
-                <svg viewBox="0 0 52 38" width="52" height="38" aria-hidden="true">
-                  {[
-                    [9, 15, 12, 19, 16, 26, 19, 31, 22, 29, 36, 32, 36],
-                    [4, 7, 12, 18, 27, 34, 37, 32, 23, 15, 10, 6, 3],
-                    [20, 29, 34, 24, 0, 0, 33, 27, 0, 16, 21, 31, 24],
-                  ][i].map((h, x) => (
-                    <rect key={x} x={x * 4} y={38 - h} width="2.6" height={h} />
-                  ))}
-                </svg>
-                <span>
-                  {title}
-                  <span>{subtitle}</span>
-                </span>
-                <ArrowUpRight />
+                <ArrowLeftRight />
               </button>
-            ))}
+            )}
+          </div>
+          {ready && (
+            <section className="mapping">
+              <div>
+                <h3>
+                  Check model accuracy <small>Optional</small>
+                </h3>
+                <p>
+                  {!common.length
+                    ? 'No matching headers. Only schema changes can be checked.'
+                    : incomplete
+                      ? 'Select the other column or clear both to skip accuracy.'
+                      : !selected && mapping.prediction
+                        ? 'We found a matching pair. Check the selections before running.'
+                        : 'Choose class labels from both files, or leave both blank.'}
+                </p>
+              </div>
+              {['prediction', 'label'].map((key) => (
+                <label key={key}>
+                  {key === 'label' ? 'Actual label' : 'Prediction'}
+                  <select
+                    disabled={busy || !common.length}
+                    value={mapping[key]}
+                    onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}
+                  >
+                    <option value="">No column</option>
+                    {common.map((h) => (
+                      <option key={h} disabled={mapping[key === 'label' ? 'prediction' : 'label'] === h}>
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              {(mapping.prediction || mapping.label) && (
+                <button
+                  className="plain"
+                  disabled={busy}
+                  onClick={() => setMapping({ prediction: '', label: '' })}
+                >
+                  Clear columns
+                </button>
+              )}
+            </section>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="actions row">
+            <span>
+              <ShieldCheck />
+              Files stay in your browser
+            </span>
+            <button className="plain" onClick={help}>
+              <CircleHelp />
+              Input guide
+            </button>
+            {files.some(Boolean) && (
+              <button
+                className="plain reset"
+                disabled={busy}
+                onClick={() =>
+                  task(async () => {
+                    await load(0, undefined)
+                    await load(1, undefined)
+                  })
+                }
+              >
+                <RotateCcw />
+                Start over
+              </button>
+            )}
+            <button
+              className="primary"
+              disabled={busy || incomplete}
+              onClick={() =>
+                ready
+                  ? task(() =>
+                      run(mapping, source || files[1].name + ' vs ' + files[0].name, Boolean(source)),
+                    )
+                  : next.current.open()
+              }
+            >
+              {busy
+                ? 'Processing…'
+                : ready
+                  ? 'Run analysis'
+                  : files[0]
+                    ? 'Choose current file'
+                    : 'Choose baseline file'}
+              <ArrowRight />
+            </button>
           </div>
         </section>
-      )}
+        {!files.some(Boolean) && (
+          <section className="samples">
+            <h2>Try an example</h2>
+            <p>Explore a report using sample data.</p>
+            <div className="examples">
+              {examples.map(([title, subtitle], i) => (
+                <button
+                  key={title}
+                  disabled={busy}
+                  onClick={() =>
+                    task(async () => {
+                      const pair = exampleFiles(i)
+                      const cols = i
+                        ? { prediction: '', label: '' }
+                        : { prediction: 'prediction', label: 'actual' }
+                      await load(0, pair[0])
+                      await load(1, pair[1])
+                      setMapping(cols)
+                      setSource(title)
+                      await run(cols, title, true)
+                    })
+                  }
+                >
+                  <svg viewBox="0 0 52 38" width="52" height="38" aria-hidden="true">
+                    {[
+                      [9, 15, 12, 19, 16, 26, 19, 31, 22, 29, 36, 32, 36],
+                      [4, 7, 12, 18, 27, 34, 37, 32, 23, 15, 10, 6, 3],
+                      [20, 29, 34, 24, 0, 0, 33, 27, 0, 16, 21, 31, 24],
+                    ][i].map((h, x) => (
+                      <rect key={x} x={x * 4} y={38 - h} width="2.6" height={h} />
+                    ))}
+                  </svg>
+                  <span>
+                    {title}
+                    <span>{subtitle}</span>
+                  </span>
+                  <ArrowUpRight />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </Diagnostics>
     </>
   )
 }

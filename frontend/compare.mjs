@@ -1,10 +1,10 @@
 import { readFileSync, statSync } from 'node:fs'
 import { compare } from './src/analysis/compare.js'
-import { decode, parseCSV, maxBytes } from './src/analysis/csv.js'
+import { decode, parseDataset, maxBytes } from './src/analysis/csv.js'
 
 function load(path) {
   if (statSync(path).size > maxBytes) throw Error('File exceeds 10 MiB')
-  return parseCSV(decode(readFileSync(path)))
+  return parseDataset(decode(readFileSync(path)), path)
 }
 
 try {

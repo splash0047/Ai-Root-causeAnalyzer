@@ -1,0 +1,114 @@
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import './index.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+@source './components/ui';
+@source './components/Diagnostics.jsx';
+@source './components/DataImport.jsx';
+@custom-variant dark (&:is(.dark *));
+@theme {
+  --color-background: #fff;
+  --color-foreground: #132442;
+  --color-primary: #235ae2;
+  --color-primary-foreground: #fff;
+  --color-muted: #e7edf7;
+  --color-muted-foreground: #546680;
+  --color-ring: #729cff;
+  --color-input: #ced9e9;
+  --color-destructive: #b72b29;
+  --color-accent: #e8effd;
+  --color-accent-foreground: #194ad5;
+  --color-secondary: #e6efff;
+  --color-secondary-foreground: #194ad5;
+}
+@layer components {
+  [data-slot] {
+    border: 0 solid var(--line);
+  }
+  button[data-slot] {
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+  }
+  [data-slot='textarea'] {
+    font: 13px/1.6 var(--mono);
+    resize: vertical;
+  }
+  [data-slot='dialog-close'] {
+    width: 28px;
+    height: 28px;
+  }
+}
+.sourceTabs[data-slot] {
+  height: 44px;
+  padding: 4px;
+}
+.sourceTabs [data-slot] {
+  padding-inline: 18px;
+  color: #455d7b;
+}
+.sourceTabs [data-state='active'] {
+  color: #174fc7;
+}
+.diagnostic {
+  padding-bottom: 28px;
+  overflow-wrap: anywhere;
+}
+.diagnosis {
+  margin-top: 22px;
+  background: #fff9f3;
+  border: 1px solid #f8d7b8;
+  border-radius: 12px;
+  padding: 20px;
+}
+.diagnosis h3 {
+  color: #9e430c;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.diagnosis pre {
+  white-space: pre-wrap;
+  font: 13px/1.7 var(--mono);
+  max-height: 240px;
+  overflow: auto;
+}
+.job {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.job a,
+button.logLink {
+  color: #235ae2;
+  text-decoration: underline;
+}
+button.logLink {
+  display: inline;
+  min-height: 0;
+}
+@media (max-width: 600px) {
+  .sourceTabs [data-slot] {
+    font-size: 12px;
+    padding-inline: 4px;
+  }
+  .sourceTabs .lucide {
+    display: none;
+  }
+  .diagnostic {
+    padding: 18px;
+  }
+}
+input[data-slot='input'] {
+  max-width: none;
+}
+a[data-slot='button'] {
+  text-decoration: none;
+  color: var(--color-foreground);
+}
+[data-slot='dialog-content'] {
+  grid-template-columns: minmax(0, 1fr);
+}

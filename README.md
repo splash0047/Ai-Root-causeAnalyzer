@@ -8,15 +8,93 @@ app_port: 7860
 pinned: false
 ---
 
-# Rootcause · ML batch diagnostics
+# Rootcause
 
-Compare two CSV exports to investigate a model regression. Find changes in schema, missingness and feature distributions. When predicted and observed classes are available, measure the accuracy drop and identify groups where the error rate rose disproportionately.
+**Investigate a drop in model accuracy, a failed GitHub Actions build or an application exception.** Rootcause brings the relevant evidence into one browser workspace so an engineer can decide what to check next.
 
-The main workflow runs in a browser worker or through a Node CLI. Both use the same [comparison engine](frontend/src/analysis/compare.js). The optional Python lab runs XGBoost and SHAP experiments on synthetic loan data. It never receives the files selected in Investigate.
+[**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
 
-## Run the workspace
+## Try it in a minute
 
-Use Node 22.12+ and npm.
+Open **Investigate → Datasets → Checkout fraud**. In this synthetic example, accuracy falls from **96.8% to 88.8%** across two batches of 800 predictions. The share of mobile traffic stays at 25%, but mobile errors rise from **7 to 71 out of 200**. That narrows the next investigation to the mobile prediction path, even though the input distributions look stable.
+
+![Rootcause report showing the accuracy drop and a 32 percentage point increase in mobile errors](docs/screenshots/report.png)
+
+## What you can investigate
+
+| Starting point | How to use it | Evidence you get |
+| --- | --- | --- |
+| GitHub Actions | Paste a public run or job URL | Failed jobs, first failing steps, available error annotations and links to GitHub |
+| Application logs | Paste a sanitized Python, Node.js or Java trace | A likely exception, line number, nearby stack frame and a suggested next check |
+| Google Sheets or Excel | Copy a range with headers and paste it into either dataset | A comparison without creating an export |
+| JSON API | Enter a public HTTPS endpoint that allows browser access | One snapshot per request, with row and column counts |
+| Model outputs | Mix CSV, TSV, JSON, spreadsheet ranges and API snapshots | Schema changes, blank rates, distribution shifts, possible unit errors and group-level regressions |
+| CI or scheduled batch jobs | Run the Node CLI on two files | A JSON report and separate exit codes for stable, review, limited evidence and invalid input |
+| Model lab | Use the optional authenticated Python service | Synthetic failure simulation, SHAP diagnostics, substitution tests, benchmarks, ablations and diagnosis history |
+
+The public workspace requires no login. The model lab requires a key. For private builds, paste a sanitized excerpt. The GitHub integration reads public job metadata and annotations. It does not download private logs.
+
+## Inside the app
+
+These screenshots were captured in Chromium from the production build. Select a view to expand it.
+
+<details>
+<summary><strong>Dataset comparison</strong> · Mix sources, swap batches and check suggested label mappings</summary>
+
+![Dataset workspace with baseline and current inputs, paste and API controls, and three examples](docs/screenshots/workspace.png)
+
+</details>
+
+<details>
+<summary><strong>GitHub Actions</strong> · Locate the failed step in a real CI run</summary>
+
+[This repository’s CI run](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/runs/36147329912) had two successful jobs and one failed Compose check. GitHub supplied only an exit code for that failure. Rootcause links to the job so the engineer can inspect the underlying log.
+
+![GitHub Actions inspector isolating step three in the compose-smoke job](docs/screenshots/actions.png)
+
+</details>
+
+<details>
+<summary><strong>Error logs</strong> · Find the connection failure behind a checkout error</summary>
+
+![Built-in Python trace example showing a refused connection at checkout/client.py line 48](docs/screenshots/trace.png)
+
+</details>
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Files["Files or pasted cells"] --> Worker
+    API["Public JSON endpoint"] -->|One snapshot| Worker
+    GitHub["GitHub Actions API"] -->|Jobs and annotations| Inspector
+    subgraph Browser["React workspace on GitHub Pages"]
+        Worker["Web Worker"] --> Engine["Batch comparison engine"]
+        Engine --> Report["Filterable report"]
+        Report -->|User saves| Storage["Browser storage or JSON export"]
+        Inspector["Run inspector"] -->|User pastes excerpt| Logs["Local stack trace reader"]
+        Lab["Model lab"]
+    end
+    CLI["Node CLI"] -.->|Reuses| Engine
+    Lab -->|Bearer token over HTTPS| Backend["FastAPI on Hugging Face Spaces"]
+    Backend --> Model["XGBoost and SHAP"]
+    Backend --> History["SQLAlchemy history"]
+```
+
+- **Frontend** uses React, Vite, shadcn/ui, Radix, Tailwind CSS, Geist, Lucide, React Dropzone and Sonner. A [Web Worker](frontend/src/analysis/worker.js) keeps parsing and comparison off the UI thread.
+- **Diagnostics** use a [shared comparison engine](frontend/src/analysis/compare.js) for the browser and CLI. Numeric features use two-sample Kolmogorov–Smirnov distance. Categories use total variation. The report separates input drift from changes in prediction errors and shows label coverage. Search, filter, save, reopen or export findings.
+- **Data handling** keeps imported datasets and pasted logs out of the model lab. Public connectors call the selected service directly. Saved reports can include sensitive category names and group statistics. Review them before sharing.
+- **Deployment** uses GitHub Actions for tests, a Docker Compose smoke check, Pages deployment and backend synchronization. The [health endpoint](https://splash0047-rca-backend.hf.space/health) reports model readiness.
+
+## Reproducible regression check
+
+The [Wine regression test](backend/scripts/check_csv_regression.py) trains a classifier on 78 records and scores the same 100 held-out rows twice. Multiplying one input, alcohol, by 100 drops accuracy from **95% to 33%**. Rootcause flags only that field and identifies the 100× scaling factor. Reversing the scale reduces the distribution distance from **1.0 to 0.0**.
+
+This controlled test verifies a known injected fault. Real incidents require confirmation against the upstream transformation, release or service logs. [Decision rules and limitations](docs/guide.md#interpreting-a-report) explain the thresholds and sample sizes.
+
+## Run locally
+
+Use Node.js 22.12 or newer and npm.
 
 ```sh
 git clone https://github.com/splash0047/Ai-Root-causeAnalyzer.git
@@ -25,103 +103,10 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Choose a synthetic example or drop in a healthy baseline and a current export. Align the populations and time windows before interpreting differences. Rows do not need to match. Blue marks the baseline and teal marks the current batch. Swap the files if the order is wrong. The workspace suggests prediction and label columns when it recognizes a single pair. Check the selections, or use **Clear columns** for a data-only comparison. Search by column name and filter input flags separately from group error spikes.
-
-```csv
-channel,amount,latency_ms,predicted,actual
-web,24.00,137,accept,accept
-mobile,41.50,234,decline,accept
-```
-
-- **CSV format.** Use comma-separated UTF-8, one unique header per column and consistent row widths. Each file supports 10 MiB, 50,000 rows, 100 columns and one million cells, with up to 1,024 characters per cell. Trimmed empty strings count as missing. Other strings such as NA are literal values.
-- **Classes.** Use case-sensitive class names or integer IDs in both windows. Convert probabilities to classes with the same threshold before export. Rows with either value missing are excluded from accuracy. Check coverage before interpreting a change.
-- **Privacy.** The browser retains inputs in worker memory until cleared or reloaded. Saving a report explicitly writes aggregates, file and column names, group values and numeric boundaries to local storage on this origin. Exports may include sensitive categories. Remove IDs and sensitive columns before use. Delete saved reports in Reports. Local storage is shared with other scripts on the same origin and has a browser-specific quota.
-- **Deployment.** Serve the contents of `frontend/dist` after `npm run build`. The browser workspace needs no database or API. A static build shows Model lab only if you supply a public `VITE_API_BASE_URL` at build time. Set the matching GitHub Actions secret to enable it on Pages. Never put an API key in a Vite variable.
-
-## Run on a schedule or in CI
-
-From `frontend`, pass baseline and current files followed by the optional prediction and actual column names.
+Open [localhost:5173](http://localhost:5173). To run the same comparison in a pipeline, pass the two input files and optional prediction and label columns.
 
 ```sh
-node compare.mjs before.csv after.csv predicted actual > report.json
+node compare.mjs baseline.json current.tsv predicted actual > report.json
 ```
 
-| Exit | Meaning |
-| --- | --- |
-| 0 | Stable under the configured checks |
-| 1 | Invalid input or execution failure. See stderr |
-| 2 | Review at least one input flag, group spike or accuracy regression |
-| 3 | Limited evidence with no review trigger |
-
-### Interpreting a report
-
-| Signal | Default rule | First investigation |
-| --- | --- | --- |
-| Contract | Added, removed, newly populated or empty column, or inferred type change | Compare producer and consumer schemas |
-| Missing data | Blank rate up at least 5 percentage points | Check joins, delayed partitions and missing keys |
-| Numeric shift | Two-sample KS distance at least 0.20 | Inspect quartiles, units and feature transforms |
-| Category shift | Total variation distance at least 0.20 | Compare population mix and category mappings |
-| Accuracy | Drop of at least 5 percentage points | Verify class mapping, label coverage and model release |
-| Group error | Error increase at least 10 points beyond any batch-wide increase, with 20 scored rows per group per file | Review errors within the group and rerun the previous model on those rows |
-
-Distribution checks exclude blanks and require 30 observed values on each side. All finite decimal values imply a numeric field. Numeric IDs can therefore look continuous. Category comparisons skip more than 50 distinct values or more than a fifth of the smaller nonblank sample. Numeric groups use the baseline quartiles. Group error spikes are reported separately from input changes. Groups can overlap.
-
-For shifted numeric fields, the engine checks factors of 10, 100 and 1,000 in both directions. A hint requires three quartile ratios within 5% of the factor, a residual KS distance below 0.20 and a reduction of at least 0.15. The engine leaves the source untouched. Recheck the upstream transformation before deploying a fix.
-
-These thresholds are screening heuristics. Sampling noise, repeated comparisons, seasonality, class imbalance and incomplete labels can distort results. Confirm hypotheses independently. There is no calibrated probability of causation or continuous monitoring service.
-
-### Reproduce a unit error
-
-After installing both sets of dependencies, run `python backend/scripts/check_csv_regression.py` from the repository root. It trains a logistic classifier on 78 Wine records, predicts the same held-out 100 rows twice and multiplies the alcohol input by 100 in the second pass. In a local run, accuracy fell from 95% to 33%. Only alcohol triggered an input flag. Reversing the scaling reduced its KS distance from 1 to 0. This controlled regression check uses an injected failure. It does not measure field diagnostic accuracy.
-
-## Optional model lab
-
-From the repository root, run `docker compose up --build` for the local development configuration. Compose binds the API and frontend to loopback, stores SQLite in a named volume and explicitly selects development mode. Alternatively use Python 3.10–3.12 and start the API in a second terminal.
-
-```sh
-python -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt pytest
-python model/train_baseline.py
-cd backend
-uvicorn app.main:app --port 8000
-```
-
-The lab simulates six data failures, tests median or zero substitutions, benchmarks the engine, runs ablations and reviews stored API diagnoses. Its synthetic classifier has no validation for lending decisions. The weighted score is an uncalibrated diagnostic signal. Positive predictions are the subset used for sensitivity tests. A prediction flip measures sensitivity only.
-
-| Endpoint | Scope |
-| --- | --- |
-| GET /health | Public readiness information. Check status and model_loaded |
-| POST /ingest | Store model outputs, optional labels, anomaly score and batch metadata. New records omit raw features |
-| GET /metrics | Accuracy, F1 and anomaly summaries over labeled predictions from the last 1–720 hours |
-| POST /rca | Analyze and save a loan-model diagnosis in lightweight or deep mode |
-| GET /rca/history | Latest 1–100 diagnoses, optionally filtered by severity |
-| POST /feedback | Record a review without changing runtime weights |
-| GET /eval/metrics/eval | Review agreement and score buckets |
-| POST /simulate, /simulate/fix | Generate a failure or measure sensitivity to a substitution |
-| POST /benchmark/demo, /ablation | Synthetic experiments. Ablation reports top-three hits over twelve injected scenarios for each of four configurations |
-
-The lab API expects up to 1,000 records with exactly these numeric or null fields. Optional actuals must contain one integer 0 or 1 per row. Use [the development API docs](http://localhost:8000/docs) for examples.
-
-```text
-age, income, credit_score, loan_amount, employment_years, num_credit_lines,
-debt_to_income, has_mortgage, loan_purpose_encoded
-```
-
-### Before deploying the backend
-
-- The standalone Docker image defaults to `APP_ENV=production`. Set a random `RCA_API_KEY` of at least 32 characters in the server secret store **before deploying**, including on Hugging Face Spaces if using the repository sync workflow. Without it the production process refuses to start. All routes except health require `Authorization: Bearer <key>` when configured. The lab UI accepts the key in memory. POST requests are limited to 2 MiB.
-- Set `CORS_ORIGINS` to the exact allowed frontend origins and `DATABASE_URL` to a persistent SQLAlchemy database. Configured PostgreSQL failure stops startup in production. Existing SQL data is unchanged, including historical raw inputs. Plan retention and backups separately.
-- Use a TLS gateway with request throttling and concurrency limits. This is a shared-key, single-workspace API. Every key holder can read the same history and submit feedback. Isolate different teams and use an identity-aware gateway for individual access. Long-running ablations consume worker resources.
-- Optional `GEMINI_API_KEY`, `OPENAI_API_KEY` and `PINECONE_API_KEY` enable third-party processing of lab diagnostic context. Configure `PINECONE_INDEX_NAME` with integrated inference on `diagnosis_text`. Keep these unset unless that transfer is appropriate. See [configuration](backend/.env.example).
-
-## Verification
-
-```sh
-python model/train_baseline.py
-(cd backend && python -m pytest tests -q)
-(cd frontend && npm ci && npm test && npm run lint && npm run build)
-python backend/scripts/check_csv_regression.py
-```
-
-The [engineering review](docs/engineering-review.md) describes failure cases and regression coverage. Older architecture diagrams, UI mockups, planning documents and archived synthetic benchmark results describe the original prototype.
+Run `npm test`, `npm run lint` and `npm run build` in `frontend`. See the [operator guide](docs/guide.md) for source limits, CLI exit codes, Docker setup, Python tests, API authentication and deployment.

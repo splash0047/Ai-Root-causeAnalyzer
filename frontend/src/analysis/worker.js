@@ -1,4 +1,4 @@
-import { decode, parseCSV } from './csv'
+import { decode, parseDataset } from './csv'
 import { compare } from './compare'
 
 const datasets = []
@@ -11,7 +11,7 @@ self.onmessage = async ({ data: { index, file, mapping, clear, swap } }) => {
       datasets[index] = null
       self.postMessage({ index })
     } else if (file) {
-      const data = parseCSV(decode(await file.arrayBuffer()))
+      const data = parseDataset(decode(await file.arrayBuffer()), file.name)
       datasets[index] = data
       self.postMessage({ index, headers: data.headers, count: data.rows.length })
     } else {

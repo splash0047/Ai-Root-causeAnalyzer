@@ -147,11 +147,18 @@ export default function App() {
             <X />
           </button>
         </div>
-        <h3>Prepare two CSV exports</h3>
+        <h3>Choose a source</h3>
         <p>
-          Use a representative baseline and a recent batch with comparable populations. Rows do not need
-          to match. Use UTF-8, commas and unique headers. Blank cells count as missing. Remove IDs and
-          sensitive fields first.
+          For build failures, paste a public GitHub Actions run URL. For application errors, paste a
+          single sanitized stack trace into Error logs. Rule matches suggest the next check and may miss
+          the cause. Clear sensitive excerpts after use.
+        </p>
+        <p>
+          For datasets, paste a range with headers from Excel or Google Sheets, import a public JSON
+          endpoint or choose CSV, TSV or JSON files. Use a representative baseline and a recent batch
+          with comparable populations. Rows do not need to match. Use UTF-8 and unique headers. JSON rows
+          must be flat objects. Only the selected API receives the request. Blank cells count as missing.
+          Remove IDs and sensitive fields first.
         </p>
         <code>
           region,latency_ms,prediction,actual
