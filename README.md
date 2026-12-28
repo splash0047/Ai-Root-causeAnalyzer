@@ -1,3 +1,13 @@
+---
+title: Rootcause Model Lab
+emoji: 📈
+colorFrom: blue
+colorTo: green
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 # Rootcause · ML batch diagnostics
 
 Compare two CSV exports to investigate a model regression. Find changes in schema, missingness and feature distributions. When predicted and observed classes are available, measure the accuracy drop and identify groups where the error rate rose disproportionately.
