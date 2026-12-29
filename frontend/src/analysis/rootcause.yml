@@ -2,7 +2,7 @@ name: Rootcause monitor
 
 on:
   workflow_run:
-    workflows: ["CI Pipeline","Deploy Frontend to GitHub Pages","Sync to Hugging Face hub"]
+    workflows: ["CI Pipeline","Deploy Frontend to GitHub Pages","Sync to Hugging Face hub","Rootcause availability"]
     types: [completed]
   push:
     paths: ['.github/workflows/rootcause.yml']
