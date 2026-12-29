@@ -66,24 +66,26 @@ export default function App() {
           </button>
           <nav>
             {[
-              ['Investigate', ScanLine],
-              ['Ask Rootcause', MessageSquareText],
-              ['Operations', Activity],
-              ['Reports', FolderClosed],
-              ['Model lab', FlaskConical],
+              ['Investigate', ScanLine, 'Inspect'],
+              ['Ask Rootcause', MessageSquareText, 'Ask'],
+              ['Operations', Activity, 'Ops'],
+              ['Reports', FolderClosed, 'Reports'],
+              ['Model lab', FlaskConical, 'Lab'],
             ]
               .filter(([name]) => !['Operations', 'Model lab'].includes(name) || base)
-              .map(([name, Icon]) => (
+              .map(([name, Icon, compact]) => (
                 <button
                   className="plain"
                   key={name}
+                  aria-label={name}
                   aria-current={
                     page === name || (page === 'Report' && name === returnPage) ? 'page' : undefined
                   }
                   onClick={() => go(name)}
                 >
                   <Icon />
-                  {name}
+                  <span className="navFull">{name}</span>
+                  <span className="navCompact">{compact}</span>
                   {name === 'Reports' && reports.length > 0 && (
                     <span className="count">{reports.length}</span>
                   )}

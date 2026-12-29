@@ -22,6 +22,8 @@ pinned: false
 
 **AI is optional.** The assistant can retrieve evidence with no model download. For generated suggestions, enable the browser model on supported devices or load Qwen2.5 0.5B Instruct (about 491 MB, cached when possible). Inference runs locally without a paid API key. Verify suggestions against the cited observations.
 
+![Live Ask Rootcause checkout sample with linked evidence for the database saturation and timeout](docs/screenshots/ask.png)
+
 ### Explore a model regression
 
 Open **Investigate → Datasets → Checkout fraud**. In this synthetic example, accuracy falls from **96.8% to 88.8%** across two batches of 800 predictions. The share of mobile traffic stays at 25%, but mobile errors rise from **7 to 71 out of 200**. That narrows the next investigation to the mobile prediction path, even though the input distributions look stable.

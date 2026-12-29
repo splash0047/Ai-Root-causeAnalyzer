@@ -283,6 +283,46 @@ nav {
     font-size: 13px;
   }
 }
+nav .navCompact {
+  display: none;
+}
+@media (max-width: 520px) {
+  header nav {
+    display: flex;
+    gap: 0;
+    height: 56px;
+    justify-content: space-between;
+  }
+  header nav button.plain {
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    font-size: 12px;
+  }
+  header nav .navFull,
+  header nav .count {
+    display: none;
+  }
+  header nav .navCompact,
+  header nav .lucide {
+    display: block;
+  }
+  header nav .lucide {
+    width: 17px;
+    height: 17px;
+  }
+  .operations .opsTabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+  .operations .opsTabs button {
+    min-height: 44px;
+    padding-block: 8px;
+  }
+}
 .tryAsk {
   color: #174fc7;
   background: #eaf1ff;
