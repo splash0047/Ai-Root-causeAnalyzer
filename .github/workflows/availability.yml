@@ -1,0 +1,42 @@
+name: Rootcause availability
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Sync to Hugging Face hub']
+    types: [completed]
+permissions: {}
+concurrency:
+  group: availability
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'splash0047/Ai-Root-causeAnalyzer' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check readiness, recovery storage, worker and access control
+        shell: bash
+        env:
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          set -eu
+          api=https://splash0047-rca-backend.hf.space
+          attempts=5
+          if [[ "$TRIGGER" == workflow_run ]]; then attempts=24; fi
+          for ((n=1;n<=attempts;n++)); do
+            if curl --max-time 18 -fsS "$api/health" -o health.json &&
+               jq -e '.status == "healthy" and .auth_required == true and .worker_alive == true and .model_loaded == true and .storage == "verified"' health.json >/dev/null; then
+              status=$(curl --max-time 12 -sS -o /dev/null -w '%{http_code}' "$api/ops/overview" || true)
+              if [[ "$status" == 401 ]]; then
+                echo "Worker, model, encrypted storage and authentication passed on attempt $n." >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+              fi
+              if [[ "$status" == 200 ]]; then echo '::error::Unexpected anonymous access'; exit 1; fi
+            fi
+            echo "Readiness check $n failed. Retrying after warm-up."
+            sleep 15
+          done
+          echo '::error::Readiness incomplete. Check the worker, private volume, API authentication and Space logs.'
+          exit 1

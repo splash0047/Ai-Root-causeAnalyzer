@@ -7,7 +7,7 @@ import re
 import smtplib
 from email.message import EmailMessage
 import httpx
-from app.database import SessionLocal
+from app.database import SessionLocal, snapshots
 from .engine import record, brief
 from .models import Task, Incident, Setting
 from .github import SITE, job_evidence
@@ -139,10 +139,26 @@ def drain_one():
         return True
 
 
+heartbeat = None
+
+
+def background_cycle():
+    global heartbeat
+    if snapshots:
+        if snapshots.failed:
+            snapshots.save()
+        if not snapshots.last_verified or time.time() - snapshots.last_verified > 180:
+            if not snapshots.check():
+                return False
+    worked = drain_one()
+    heartbeat = time.monotonic()
+    return worked
+
+
 async def worker():
     while True:
         try:
-            worked = await asyncio.to_thread(drain_one)
+            worked = await asyncio.to_thread(background_cycle)
         except Exception:
             worked = False
         await asyncio.sleep(0.2 if worked else 5)

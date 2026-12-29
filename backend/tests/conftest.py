@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 _workspace = TemporaryDirectory(prefix="rca-pytest-")
 os.environ.update(
     APP_ENV="test",
+    RCA_SNAPSHOT_DIR="",
     DATABASE_URL=f"sqlite:///{_workspace.name}/db.sqlite",
     RCA_API_KEY="",
     OPENAI_API_KEY="",

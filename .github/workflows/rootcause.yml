@@ -2,10 +2,8 @@ name: Rootcause monitor
 
 on:
   workflow_run:
-    workflows: ["CI Pipeline","Deploy Frontend to GitHub Pages","Sync to Hugging Face hub"]
+    workflows: ["CI Pipeline","Deploy Frontend to GitHub Pages","Sync to Hugging Face hub","Rootcause availability"]
     types: [completed]
-  push:
-    paths: ['.github/workflows/rootcause.yml']
   workflow_dispatch:
     inputs:
       run_id:
@@ -20,7 +18,7 @@ jobs:
   diagnose:
     if: >-
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-      (github.event_name != 'workflow_run' ||
+      (github.event_name == 'workflow_dispatch' ||
       contains(fromJSON('["failure","timed_out","startup_failure","action_required"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest
     timeout-minutes: 10

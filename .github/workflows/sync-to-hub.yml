@@ -41,7 +41,10 @@ jobs:
           git restore --source="$GITHUB_SHA" --staged --worktree -- \
             Dockerfile .dockerignore backend/app backend/requirements.txt model
           git show "$GITHUB_SHA:docs/space.md" > README.md
-          git add README.md
+          if [ "$GITHUB_REPOSITORY" = "splash0047/Ai-Root-causeAnalyzer" ]; then
+            printf '\nENV RCA_SNAPSHOT_DIR=/data/rootcause\n' >> Dockerfile
+          fi
+          git add README.md Dockerfile
           git diff --cached --stat
           if ! git diff --cached --quiet; then
             git -c user.name='github-actions[bot]' \
