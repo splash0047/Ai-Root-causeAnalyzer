@@ -2,6 +2,7 @@ export async function githubPopup(api) {
   const popup = window.open('about:blank', 'rcaGithub', 'popup,width=760,height=790')
   if (!popup) throw Error('Allow a popup for GitHub authorization.')
 
+  let keepOpen = false
   let channel
   let timer
   let closed
@@ -40,11 +41,19 @@ export async function githubPopup(api) {
         })
     }
     const result = await pending
-    return api('/github/finish', setup.challenge ? { ...result, challenge: setup.challenge } : result)
+    const reply = await api(
+      '/github/finish',
+      setup.challenge ? { ...result, challenge: setup.challenge } : result,
+    )
+    if (setup.mode === 'register' && /^[a-z0-9-]+$/i.test(reply.slug) && !popup.closed) {
+      popup.location.replace('https://github.com/apps/' + reply.slug + '/installations/new')
+      keepOpen = true
+    }
+    return reply
   } finally {
     clearTimeout(timer)
     clearInterval(closed)
     channel?.close()
-    popup.close()
+    if (!keepOpen) popup.close()
   }
 }

@@ -40,3 +40,29 @@ test('service runbooks are retrieved by the requested subject and cited', () => 
   assert.deepEqual(result.refs, ['R2'])
   assert.match(result.text, /occupancy/)
 })
+
+test('answers cite the linked dependency and ignore unrelated branches', () => {
+  const incident = {
+    ...item,
+    trace_basis: 'linked',
+    hypotheses: [{ ...item.hypotheses[0], event_id: 'db', anchor_id: 'cart' }],
+    timeline: [
+      {
+        ...item.timeline[1],
+        service: 'analytics',
+        signal: 'bad sibling',
+        id: 'sibling',
+        parent: 'gateway',
+        span: 'stats',
+      },
+      { ...item.timeline[1], id: 'db' },
+      { ...item.timeline[2], id: 'cart' },
+    ],
+  }
+  const result = answer(incident, 'Why did this fail?')
+  assert.deepEqual(result.refs, ['E2', 'E3'])
+  assert.doesNotMatch(result.text, /analytics/)
+  assert.deepEqual(dependencyLinks(incident), [['checkout', 'orders-db']])
+  incident.timeline[1].environment = 'other'
+  assert.deepEqual(dependencyLinks(incident), [])
+})

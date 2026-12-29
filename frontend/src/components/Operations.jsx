@@ -10,7 +10,7 @@ import { request } from '../api'
 import { Integrations, Notifications } from './Integrations'
 import Incident from './Incident'
 
-function Overview({ data, open, setTab, verify }) {
+function Overview({ data, open, setTab, verify, owner }) {
   const [filter, setFilter] = useState('Active')
   const [search, setSearch] = useState('')
   const entries = data.incidents.filter(
@@ -43,6 +43,23 @@ function Overview({ data, open, setTab, verify }) {
           </div>
         ))}
       </div>
+      {owner && !data.sources.some((s) => s.last) && (
+        <section className="opsBlock">
+          <h2>Connect your first service</h2>
+          <p>
+            Choose GitHub repositories or forward events from your application. Verify a real delivery
+            here after installation.
+          </p>
+          <div className="opsRow">
+            <Button onClick={() => setTab('Integrations')}>
+              Connect a source <ArrowRight />
+            </Button>
+            <Button variant="outline" onClick={verify}>
+              Preview a checkout incident
+            </Button>
+          </div>
+        </section>
+      )}
       {data.failed > 0 && (
         <p role="alert">
           {data.failed} background jobs exhausted their retries. Check provider configuration.
@@ -340,7 +357,7 @@ export default function Operations({ active, investigate }) {
             />
           </>
         ) : (
-          <Overview data={data} open={open} setTab={setTab} verify={verify} />
+          <Overview owner={owner} data={data} open={open} setTab={setTab} verify={verify} />
         ))}
       {['Activity', 'Knowledge'].includes(tab) && (
         <ActivityFeed key={tab} api={api} view={tab} owner={owner} open={open} perform={perform} />

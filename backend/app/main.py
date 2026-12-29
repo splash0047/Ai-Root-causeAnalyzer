@@ -677,7 +677,7 @@ def run_demo_benchmark():
 
 @app.head("/health", include_in_schema=False)
 @app.get("/health")
-def health_check(request: Request, response: Response):
+def health_check(request: Request, response: Response, history: bool = False):
     worker_ok = tasks.heartbeat is not None and time.monotonic() - tasks.heartbeat < 120
     durable = bool(snapshots and not snapshots.failed and snapshots.last_verified
                    and time.time() - snapshots.last_verified < 300)
@@ -688,7 +688,18 @@ def health_check(request: Request, response: Response):
         request.app.state.uptime_probes.append({
             "at": int(time.time()), "method": request.method, "status": response.status_code
         })
+    summary = {}
+    if history:
+        start = int(time.time()) - 86400
+        hours = [dict(start=start + n*3600, count=0, failed=0) for n in range(24)]
+        for probe in list(request.app.state.uptime_probes):
+            if probe["at"] >= start:
+                slot = hours[min(23, (probe["at"] - start) // 3600)]
+                slot["count"] += 1
+                slot["failed"] += int(probe["status"] != 200)
+        summary["hours"] = hours
     return {
+        **summary,
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
         "release": os.getenv("RCA_DEPLOY_REF", "local"),

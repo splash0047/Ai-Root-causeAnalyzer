@@ -189,7 +189,11 @@ export function dependencyLinks(item) {
   const links = new Map()
   for (const e of item.timeline) {
     if (!e.parent || !e.trace) continue
-    const parent = item.timeline.find((p) => p.trace === e.trace && p.span === e.parent)
+    const parents = item.timeline.filter(
+      (p) => p.trace === e.trace && p.span === e.parent && p.environment === e.environment,
+    )
+    if (parents.length !== 1 || e.parent === e.span) continue
+    const parent = parents[0]
     if (parent && parent.service !== e.service)
       links.set(parent.service + '→' + e.service, [parent.service, e.service])
   }
@@ -203,10 +207,14 @@ export function answer(item, question, previous = []) {
   const changes = all.filter((e) => e.kind === 'deploy')
   const history = all.filter((e) => e.kind === 'history')
   const [first] = item.hypotheses
-  const match = errors.find(
-    (e) => e.trace === item.trace && e.service !== item.service && e.at < item.last,
-  )
-  const refs = [match, errors.findLast((e) => e.service === item.service), ...errors].filter(Boolean)
+  const match = first.event_id
+    ? errors.find((e) => e.id === first.event_id)
+    : !item.trace_basis &&
+      errors.find((e) => e.trace === item.trace && e.service !== item.service && e.at < item.last)
+  const anchor =
+    errors.find((e) => first.anchor_id && e.id === first.anchor_id) ||
+    errors.findLast((e) => e.service === item.service)
+  const refs = [match, anchor, ...errors.filter((e) => e.service === item.service)].filter(Boolean)
   const respond = (text, events = refs, topic = 'cause') => ({
     text,
     refs: [...new Set(events.map((e) => e.ref))].slice(0, 5),
