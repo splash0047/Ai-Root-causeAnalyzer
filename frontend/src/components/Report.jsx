@@ -1,3 +1,5 @@
+import { InlineAssistant } from './Assistant'
+import { singleFinding } from '../analysis/assistant'
 import { toast } from 'sonner'
 import { useState } from 'react'
 import { ArrowLeft, Bookmark, Check, ChevronDown, Download } from 'lucide-react'
@@ -176,6 +178,27 @@ export default function Report({ report, back, backLabel, saved, save }) {
         {new Date(report.date).toLocaleString()}
       </small>
       <h1 className="reportTitle">{report.name}</h1>
+      <InlineAssistant
+        item={singleFinding(
+          'Data comparison',
+          status + ' · ' + flagged + ' flagged fields',
+          [
+            a && 'Accuracy ' + pct(a.accuracy) + ' to ' + pct(b.accuracy),
+            report.coverage && 'Coverage ' + report.coverage.map(pct).join(' to '),
+            spike && 'Error spike in ' + spike.name,
+            ...fields
+              .filter((f) => f.flags.length)
+              .slice(0, 4)
+              .map((f) => f.name + ' · ' + f.flags.join(', ')),
+          ]
+            .filter(Boolean)
+            .join('. ') || 'Review sample size and available evidence.',
+          report.lowCoverage
+            ? 'Check label and prediction coverage before comparing accuracy.'
+            : advice[fields.find((f) => f.flags.length)?.flags[0]] ||
+                'Compare cohort error rates and check the affected release.',
+        )}
+      />
       <div className="metrics">
         <div>
           Status<b className={status}>{status}</b>

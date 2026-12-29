@@ -6,7 +6,8 @@ import Investigate from './components/Investigate'
 import Report from './components/Report'
 import Lab from './components/Lab'
 import Operations from './components/Operations'
-import { Activity } from 'lucide-react'
+import { Activity, MessageSquareText, Moon, Sun } from 'lucide-react'
+import Assistant from './components/Assistant'
 
 const storageKey = 'rootcause.reports.v1'
 function loadReports() {
@@ -20,8 +21,13 @@ function loadReports() {
 
 export default function App() {
   const [page, setPage] = useState(
-    base && location.hash.startsWith('#incidents') ? 'Operations' : 'Investigate',
+    base && location.hash.startsWith('#incidents')
+      ? 'Operations'
+      : location.hash === '#ask'
+        ? 'Ask Rootcause'
+        : 'Investigate',
   )
+  const [night, setNight] = useState(false)
   const [returnPage, setReturnPage] = useState('Investigate')
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(loadReports)
@@ -30,6 +36,8 @@ export default function App() {
   function go(next) {
     setError('')
     setPage(next)
+    const target = next === 'Ask Rootcause' ? '#ask' : next === 'Operations' ? '#incidents' : ''
+    window.history.replaceState({}, '', window.location.pathname + window.location.search + target)
     window.scrollTo(0, 0)
   }
   function open(item) {
@@ -59,6 +67,7 @@ export default function App() {
           <nav>
             {[
               ['Investigate', ScanLine],
+              ['Ask Rootcause', MessageSquareText],
               ['Operations', Activity],
               ['Reports', FolderClosed],
               ['Model lab', FlaskConical],
@@ -81,7 +90,17 @@ export default function App() {
                 </button>
               ))}
           </nav>
-          <button className="plain guide" onClick={() => guide.current.showModal()}>
+          <button
+            className="plain guide"
+            aria-label={night ? 'Use light theme' : 'Use dark theme'}
+            onClick={() => {
+              document.documentElement.classList.toggle('night', !night)
+              setNight(!night)
+            }}
+          >
+            {night ? <Sun /> : <Moon />}
+          </button>
+          <button className="plain" onClick={() => guide.current.showModal()}>
             <BookOpen />
             Guide
           </button>
@@ -89,8 +108,12 @@ export default function App() {
       </header>
       <main className="wrap">
         {error && <p role="alert">{error}</p>}
+        <div hidden={page !== 'Ask Rootcause'}>
+          <Assistant connect={() => go(base ? 'Operations' : 'Investigate')} />
+        </div>
         <div hidden={page !== 'Investigate'}>
           <Investigate
+            ask={() => go('Ask Rootcause')}
             open={open}
             help={() => guide.current.showModal()}
             active={page === 'Investigate'}
