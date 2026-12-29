@@ -1,7 +1,8 @@
 name: Rootcause availability
 on:
   schedule:
-    - cron: '13,43 * * * *'
+    - cron: '26 * * * *'
+    - cron: '56 * * * *'
   workflow_dispatch:
   workflow_run:
     workflows: ['Sync to Hugging Face hub']

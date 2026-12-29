@@ -1,0 +1,73 @@
+name: Live workspace smoke test
+on:
+  workflow_run:
+    workflows: ['Deploy Frontend to GitHub Pages']
+    types: [completed]
+  schedule:
+    - cron: '27 */6 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/workflows/live-workspace.yml']
+permissions:
+  actions: read
+jobs:
+  browser:
+    if: github.repository == 'splash0047/Ai-Root-causeAnalyzer' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Report the latest independent timer run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/availability.yml/runs?event=schedule&per_page=1" --jq '.workflow_runs[0].created_at // empty')
+          if [[ -z "$latest" ]] || (( $(date +%s) - $(date -d "$latest" +%s) > 7200 )); then
+            echo "::warning::No scheduled availability check in two hours. Review the GitHub Actions schedule."
+          fi
+          echo "Latest timer start (UTC): ${latest:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -q playwright==1.56.0
+      - name: Exercise the public sample with Chrome on mobile and desktop
+        shell: python
+        run: |
+          import shutil
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as browser:
+              chrome = browser.chromium.launch(executable_path=shutil.which("google-chrome"))
+              page = chrome.new_page()
+              failures = []
+              page.on("pageerror", lambda error: failures.append(str(error)[:150]))
+              page.goto("https://splash0047.github.io/Ai-Root-causeAnalyzer/", wait_until="domcontentloaded")
+              page.locator(".showcase").wait_for()
+              page.evaluate("document.fonts.ready")
+              for width in [320, 390, 520, 780, 1040, 1260]:
+                  page.set_viewport_size({"width": width, "height": 900})
+                  assert page.evaluate("document.documentElement.scrollWidth") <= width, width
+                  if width == 390:
+                      page.get_by_text("5m", exact=True).first.click()
+                      assert page.get_by_text("5m", exact=True).first.get_attribute("aria-pressed") == "true"
+              page.locator(".eventCard button").first.click()
+              assert "four minutes" in page.locator(".leadCard").inner_text()
+              page.locator(".eventCard button").last.click()
+              assert "same trace" in page.locator(".leadCard").inner_text()
+              page.get_by_text("Start investigation", exact=True).click()
+              assert page.locator("#investigation-tools").evaluate("(el) => document.activeElement === el")
+              page.get_by_label("Use light theme").click()
+              page.get_by_label("Use dark theme").click()
+              page.get_by_text("Try a sample incident", exact=True).click()
+              page.get_by_text("What caused this failure?", exact=True).first.click()
+              assert "pool" in page.locator(".chatText:visible").first.inner_text()
+              page.get_by_text("E2", exact=True).filter(visible=True).first.click()
+              page.locator(".evidenceRow.chosen:visible").first.wait_for()
+              with page.expect_download() as dl:
+                  page.get_by_text("Export postmortem", exact=True).filter(visible=True).first.click()
+              assert "Recovery" in dl.value.path().read_text()
+              assert not failures, failures
+              chrome.close()
+              print("Published workspace passed desktop, phone, timeline, chart, theme, assistant, evidence and export checks.")
+      - name: Check API readiness independently of the frontend
+        run: |
+          curl --retry 3 --retry-all-errors --max-time 20 -fsS https://splash0047-rca-backend.hf.space/health |
+            jq -e '.worker_alive and .auth_required and .model_loaded and .storage == "verified" and .status == "healthy"'
