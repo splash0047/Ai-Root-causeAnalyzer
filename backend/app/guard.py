@@ -25,7 +25,10 @@ class RequestGuard:
         hook = (
             scope["method"] == "POST"
             and scope["path"].startswith(("/hooks/", "/v1/"))
-            and scope["path"].count("/") == 2
+            and (
+                scope["path"].count("/") == 2
+                or scope["path"] == "/hooks/slack/commands"
+            )
         )
         login = scope["method"] == "POST" and scope["path"] in (
             "/auth/github/start",

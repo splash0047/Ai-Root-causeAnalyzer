@@ -4,6 +4,8 @@ Generates human-readable explanations and fix suggestions using Gemini (primary)
 with OpenAI fallback. Structured prompt engineering with full diagnostic context.
 """
 import json
+import os
+import httpx
 from typing import Dict, Any, Optional
 
 
@@ -23,9 +25,7 @@ class LLMReasoner:
         """Lazy-initialize Gemini client."""
         if self._gemini_model is None and self.gemini_api_key:
             try:
-                import google.generativeai as genai
-                genai.configure(api_key=self.gemini_api_key)
-                self._gemini_model = genai.GenerativeModel("gemini-2.0-flash")
+                self._gemini_model = os.getenv("RCA_GEMINI_MODEL","gemini-3.6-flash")
             except Exception as e:
                 print(f"[LLMReasoner] Gemini init failed: {e}")
 
@@ -139,11 +139,15 @@ Respond in EXACTLY this JSON format (no markdown, no code blocks):
             return None
 
         try:
-            response = self._gemini_model.generate_content(prompt, request_options={"timeout": 12})
-            text = response.text.strip()
+            response = httpx.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/"+self._gemini_model+":generateContent",
+                headers={"x-goog-api-key":self.gemini_api_key},
+                json={"contents":[{"parts":[{"text":prompt}]}],"generationConfig":{"responseMimeType":"application/json"}},
+                timeout=12,follow_redirects=False)
+            text=response.raise_for_status().json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             return self._parse_llm_response(text)
         except Exception as e:
-            print(f"[LLMReasoner] Gemini call failed: {e}")
+            print(f"[LLMReasoner] Gemini call failed: {type(e).__name__}")
             return None
 
     def _call_openai(self, prompt: str) -> Optional[Dict[str, Any]]:
@@ -165,7 +169,7 @@ Respond in EXACTLY this JSON format (no markdown, no code blocks):
             text = response.choices[0].message.content.strip()
             return self._parse_llm_response(text)
         except Exception as e:
-            print(f"[LLMReasoner] OpenAI call failed: {e}")
+            print(f"[LLMReasoner] OpenAI call failed: {type(e).__name__}")
             return None
 
     def _parse_llm_response(self, text: str) -> Optional[Dict[str, Any]]:

@@ -139,6 +139,12 @@ export function sources(item) {
         .filter((x) => x !== undefined && x !== '')
         .join(' · '),
     })),
+    ...(item.runbooks || []).map((b, i) => ({
+      ref: 'R' + (i + 1),
+      kind: 'runbook',
+      text: b.title + ' · ' + b.text,
+      service: b.service,
+    })),
     ...item.history.map((h, i) => ({
       kind: 'history',
       ref: 'H' + (i + 1),
@@ -206,12 +212,19 @@ export function answer(item, question, previous = []) {
     refs: [...new Set(events.map((e) => e.ref))].slice(0, 5),
     topic,
   })
+  const books = all.filter((e) => e.kind === 'runbook')
+  if (books.length && /runbook|procedure|playbook|next check|how do i fix/.test(q)) {
+    const words = q.split(/[^a-z0-9]+/).filter((w) => w.length > 3)
+    const score = (b) => words.filter((w) => b.text.toLowerCase().includes(w)).length
+    const best = books.sort((a, b) => score(b) - score(a))[0]
+    return respond('Service runbook · ' + best.text, [best], 'runbook')
+  }
   const last = previous.at(-1)?.topic
   const follow =
     /^(and |what about |can you |please )?(why|more|explain|elaborate|how so|details|tell me more)[?!. ]*$/.test(
       q,
     )
-  if (/connect|set up|integrat|onboard|start monitoring/.test(q))
+  if (/connect\b|set up|integrat|onboard|start monitoring/.test(q))
     return respond(
       'Open Operations → Integrations. The owner can register a GitHub App or generate a source token. Send one event and check the last receipt. To keep CI logs on GitHub, use Investigate → GitHub Actions instead.',
       [],
@@ -256,7 +269,7 @@ export function answer(item, question, previous = []) {
   if (/time(line)?\b|sequence|order of events|when|chronolog/.test(q))
     return respond(
       all
-        .filter((e) => e.kind !== 'history')
+        .filter((e) => !['history', 'runbook'].includes(e.kind))
         .slice(-8)
         .map((e) => e.text)
         .join('\n') || 'No timeline recorded.',

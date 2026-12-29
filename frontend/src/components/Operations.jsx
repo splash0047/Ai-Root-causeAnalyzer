@@ -1,4 +1,5 @@
 import { githubPopup } from '../analysis/githubPopup'
+import ActivityFeed from './ActivityFeed'
 import WorkspaceSettings from './WorkspaceSettings'
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, LockKeyhole, RefreshCw } from 'lucide-react'
@@ -189,6 +190,7 @@ export default function Operations({ active, investigate }) {
   function open(id) {
     perform(async () => {
       setDetail(await api('/incidents/' + id))
+      setTab('Incidents')
       window.history.replaceState({}, '', '#incidents/' + id)
       window.scrollTo(0, 0)
     })
@@ -286,7 +288,13 @@ export default function Operations({ active, investigate }) {
         </Button>
       </div>
       <div className="opsTabs">
-        {['Incidents', 'Services', ...(owner ? ['Integrations', 'Settings'] : [])].map((t) => (
+        {[
+          'Incidents',
+          'Services',
+          'Activity',
+          'Knowledge',
+          ...(owner ? ['Integrations', 'Settings'] : []),
+        ].map((t) => (
           <button
             key={t}
             aria-pressed={t === tab}
@@ -334,6 +342,9 @@ export default function Operations({ active, investigate }) {
         ) : (
           <Overview data={data} open={open} setTab={setTab} verify={verify} />
         ))}
+      {['Activity', 'Knowledge'].includes(tab) && (
+        <ActivityFeed key={tab} api={api} view={tab} owner={owner} open={open} perform={perform} />
+      )}
       {tab === 'Services' && (
         <div className="opsBlock">
           <h2>Reporting services</h2>

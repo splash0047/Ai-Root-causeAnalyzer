@@ -20,8 +20,10 @@ from .github import app_config, save, load, router as github_router
 # Signed storage URLs and notification destinations must not enter request logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 from .workspace import router as workspace_router
+from .insights import router as insights_router, runbooks
 
 router = APIRouter()
+router.include_router(insights_router)
 router.include_router(workspace_router)
 router.include_router(github_router)
 
@@ -125,6 +127,11 @@ def receive(source, body, headers, db):
         if not isinstance(p, dict):
             raise ValueError()
         delivery = headers.get("idempotency-key") or digest(body.decode())
+        if headers.get("x-rootcause-check") == "1" and source not in (
+            "sentry",
+            "github",
+        ):
+            return {"authenticated": True, "source": source}
         if source == "github":
             return github_event(db, p, headers, delivery)
         rows = []
@@ -136,6 +143,9 @@ def receive(source, body, headers, db):
                 )
             rows.append(row)
         outcome = record(db, source, rows, delivery)
+        if source in ("logs", "metrics", "traces") and not rows:
+            db.merge(Setting(name="receipt-" + source, updated=time.time(), value="ok"))
+            db.commit()
         if source in ("logs", "traces", "metrics"):
             return {}
         return outcome
@@ -232,6 +242,9 @@ def overview(request: Request, db=Depends(get_db)):
     seen = dict(
         db.query(Event.source, func.max(Event.received)).group_by(Event.source).all()
     )
+    for stamp in db.query(Setting).filter(Setting.name.like("receipt-%")):
+        source = stamp.name[8:]
+        seen[source] = max(stamp.updated, seen.get(source, 0))
     active = {
         r.name[7:] for r in db.query(Setting).filter(Setting.name.like("ingest-%"))
     }
@@ -290,7 +303,12 @@ def lookup(db, ident):
 
 @router.get("/ops/incidents/{ident}")
 def detail(ident: str, db=Depends(get_db)):
-    return evidence(db, lookup(db, ident))
+    row = lookup(db, ident)
+    result = evidence(db, row)
+    result["runbooks"] = [
+        book for book in runbooks(db) if book["service"] == row.service
+    ]
+    return result
 
 
 @router.post("/ops/tasks/{task_id}/retry")
@@ -372,7 +390,7 @@ def edit(ident: str, body: Edit, request: Request, db=Depends(get_db)):
             row.closed = None
         row.state = body.state
         db.commit()
-        return evidence(db, row)
+        return detail(ident, db)
 
 
 @router.post("/ops/verify")
@@ -436,3 +454,99 @@ def explain(ident: str, db=Depends(get_db)):
         raise HTTPException(
             502, "Explanation unavailable. Use the ranked evidence."
         ) from None
+
+
+@router.post("/ops/integrations/{source}/check")
+def check_source(source: str, db=Depends(get_db)):
+    from .github import app_token, gh
+
+    if source not in SOURCES:
+        raise HTTPException(404, "Unknown provider.")
+    if source == "github":
+        config = app_config(db)
+        if not config:
+            reject()
+        gh("/app", app_token(config))
+        return {
+            "message": "GitHub accepted the app credentials. Check repository delivery separately."
+        }
+    if source == "sentry":
+        secret = os.getenv("SENTRY_CLIENT_SECRET") or load(db, "ingest-sentry").get(
+            "token"
+        )
+        if not secret:
+            reject()
+        headers = {
+            "sentry-hook-signature": hmac.digest(secret.encode(), b"{}", "sha256").hex()
+        }
+    else:
+        headers = {
+            "authorization": "Bearer " + load(db, "ingest-" + source).get("token", "")
+        }
+    authenticate(db, source, headers, b"{}")
+    last = db.query(func.max(Event.received)).filter(Event.source == source).scalar()
+    return {
+        "message": "Receiver credentials validated locally. "
+        + (
+            "At least one signal was recorded."
+            if last
+            else "Waiting for the first signal from your sender."
+        )
+    }
+
+
+@router.post("/hooks/slack/commands")
+async def slack(request: Request, db=Depends(get_db)):
+    from urllib.parse import parse_qs
+    from .github import SITE
+
+    secret = os.getenv("SLACK_SIGNING_SECRET", "")
+    stamp = request.headers.get("x-slack-request-timestamp", "")
+    body = await request.body()
+    if (
+        not secret
+        or not stamp.isdigit()
+        or len(stamp) > 12
+        or abs(int(stamp) - time.time()) > 300
+    ):
+        reject()
+    signature = (
+        "v0="
+        + hmac.digest(
+            secret.encode(), b"v0:" + stamp.encode() + b":" + body, "sha256"
+        ).hex()
+    )
+    if not secrets.compare_digest(
+        signature.encode(), request.headers.get("x-slack-signature", "").encode()
+    ):
+        reject()
+    args = parse_qs(body.decode("utf-8", "replace"))
+    team = args.get("team_id", [""])[0]
+    user = args.get("user_id", [""])[0]
+    if (
+        not team
+        or not user
+        or team != os.getenv("SLACK_TEAM_ID")
+        or user not in os.getenv("SLACK_USER_IDS", "").split(",")
+    ):
+        reject()
+    query = args.get("text", [""])[0].strip()
+    if query in ("", "open"):
+        rows = (
+            db.query(Incident)
+            .filter(Incident.closed.is_(None))
+            .order_by(Incident.last.desc())
+            .limit(5)
+        )
+        text = (
+            "\n".join(f"{r.service} · {brief(r)['title']} · {r.id}" for r in rows)
+            or "No open incidents."
+        )
+    else:
+        target = db.get(Incident, query)
+        if not target:
+            text = "Use /rootcause open or /rootcause followed by an incident ID."
+        else:
+            lead = evidence(db, target)["hypotheses"][0]
+            text = f"{target.service} · {target.state}\n{lead['title']} · {lead['check']}\n{SITE}#incidents/{target.id}"
+    return {"response_type": "ephemeral", "text": text}

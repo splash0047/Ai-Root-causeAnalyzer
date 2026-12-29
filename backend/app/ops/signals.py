@@ -237,6 +237,14 @@ def envelope(row):
     )
 
 
+THRESHOLDS = {
+    "system.cpu.utilization": 0.90,
+    "container.memory.utilization": 0.90,
+    "db.client.connections.usage_ratio": 0.90,
+    "http.server.error_ratio": 0.05,
+}
+
+
 def otlp(source, payload):
     resource, scope, field = {
         "logs": ("resourceLogs", "scopeLogs", "logRecords"),
@@ -255,12 +263,7 @@ def otlp(source, payload):
             for item in group[field]:
                 if source == "metrics":
                     name = item["name"]
-                    threshold = {
-                        "system.cpu.utilization": 0.90,
-                        "container.memory.utilization": 0.90,
-                        "db.client.connections.usage_ratio": 0.90,
-                        "http.server.error_ratio": 0.05,
-                    }.get(name)
+                    threshold = THRESHOLDS.get(name)
                     if threshold is None:
                         continue
                     for point in item.get("gauge", {}).get("dataPoints", []):
