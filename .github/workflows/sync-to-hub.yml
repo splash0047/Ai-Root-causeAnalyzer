@@ -3,18 +3,55 @@ name: Sync to Hugging Face hub
 on:
   push:
     branches: [main]
-  # Allows you to run this workflow manually from the Actions tab
+    paths:
+      - '.github/workflows/sync-to-hub.yml'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'backend/app/**'
+      - 'backend/requirements.txt'
+      - 'model/**'
+      - 'docs/space.md'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootcause-space
+  cancel-in-progress: false
 
 jobs:
   sync-to-hub:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SPACE_URL: https://huggingface.co/spaces/splash0047/rca-backend
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-      
-      - name: Push to Hugging Face Hub
+          persist-credentials: false
+
+      # Base the deployment on the Space's tip. Pushing GitHub history would also
+      # send every screenshot ever committed, even after a later deletion.
+      - name: Prepare the backend snapshot
+        run: |
+          git fetch --no-tags --depth=1 "$SPACE_URL" main
+          git switch --detach FETCH_HEAD
+          git restore --source="$GITHUB_SHA" --staged --worktree -- \
+            Dockerfile .dockerignore backend/app backend/requirements.txt model
+          git show "$GITHUB_SHA:docs/space.md" > README.md
+          git add README.md
+          git diff --cached --stat
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "Deploy Rootcause backend from $GITHUB_SHA"
+          fi
+
+      - name: Publish backend to the Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: git push https://splash0047:$HF_TOKEN@huggingface.co/spaces/splash0047/rca-backend main
+        run: |
+          git -c credential.helper='!f() { echo username=splash0047; echo "password=$HF_TOKEN"; }; f' \
+            push "$SPACE_URL" HEAD:refs/heads/main
