@@ -20,6 +20,7 @@ jobs:
         shell: bash
         env:
           TRIGGER: ${{ github.event_name }}
+          EXPECTED: ${{ github.event.workflow_run.head_sha }}
         run: |
           set -eu
           api=https://splash0047-rca-backend.hf.space
@@ -27,7 +28,7 @@ jobs:
           if [[ "$TRIGGER" == workflow_run ]]; then attempts=24; fi
           for ((n=1;n<=attempts;n++)); do
             if curl --max-time 18 -fsS "$api/health" -o health.json &&
-               jq -e '.status == "healthy" and .auth_required == true and .worker_alive == true and .model_loaded == true and .storage == "verified"' health.json >/dev/null; then
+               jq -e --arg expected "$EXPECTED" '(($expected == "") or (.release == $expected)) and .status == "healthy" and .auth_required == true and .worker_alive == true and .model_loaded == true and .storage == "verified"' health.json >/dev/null; then
               status=$(curl --max-time 12 -sS -o /dev/null -w '%{http_code}' "$api/ops/overview" || true)
               if [[ "$status" == 401 ]]; then
                 echo "Worker, model, encrypted storage and authentication passed on attempt $n." >> "$GITHUB_STEP_SUMMARY"

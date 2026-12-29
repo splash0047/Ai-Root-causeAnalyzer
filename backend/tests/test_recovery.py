@@ -16,6 +16,13 @@ def storage(tmp_path):
     return Snapshots(tmp_path, db, "k" * 32)
 
 
+def test_initialized_deployment_rejects_unexpected_blank_volume(storage):
+    with pytest.raises(StorageUnavailable):
+        storage.restore(require_existing=True)
+    assert storage.path.exists()
+    assert not any(p.exists() for p in storage.slots)
+
+
 def test_new_disk_recovers_latest_and_keeps_two_images(storage):
     storage.save()
     for i in range(3):

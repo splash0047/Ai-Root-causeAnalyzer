@@ -32,7 +32,7 @@ snapshots = None
 mount = os.getenv("RCA_SNAPSHOT_DIR")
 if mount and engine.dialect.name == "sqlite":
     snapshots = Snapshots(mount, engine.url.database, os.getenv("RCA_VAULT_KEY") or settings.API_KEY)
-    snapshots.restore()
+    snapshots.restore(require_existing=os.getenv("RCA_REQUIRE_RESTORE") == "1")
 
     from sqlalchemy import event
     from app.recovery import LIMIT

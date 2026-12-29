@@ -1,13 +1,15 @@
 import { Toaster, toast } from 'sonner'
 import { base } from './api'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { BookOpen, FlaskConical, FolderClosed, ScanLine, X, Trash2, ArrowUpRight } from 'lucide-react'
 import Investigate from './components/Investigate'
-import Report from './components/Report'
-import Lab from './components/Lab'
+
 import Operations from './components/Operations'
 import { Activity, MessageSquareText, Moon, Sun } from 'lucide-react'
 import Assistant from './components/Assistant'
+
+const Report = lazy(() => import('./components/Report'))
+const Lab = lazy(() => import('./components/Lab'))
 
 const storageKey = 'rootcause.reports.v1'
 function loadReports() {
@@ -27,7 +29,7 @@ export default function App() {
         ? 'Ask Rootcause'
         : 'Investigate',
   )
-  const [night, setNight] = useState(false)
+  const [night, setNight] = useState(() => document.documentElement.classList.contains('night'))
   const [returnPage, setReturnPage] = useState('Investigate')
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(loadReports)
@@ -58,6 +60,12 @@ export default function App() {
   return (
     <>
       <Toaster closeButton position="bottom-center" />
+      {page === 'Investigate' && (
+        <div aria-hidden="true" className="sky">
+          <div className="beam" />
+          <div className="particles" />
+        </div>
+      )}
       <header>
         <div className="wrap top">
           <button className="brand plain" onClick={() => go('Investigate')}>
@@ -122,14 +130,16 @@ export default function App() {
           />
         </div>
         {page === 'Report' && (
-          <Report
-            key={report.id}
-            report={report}
-            back={() => go(returnPage)}
-            backLabel={returnPage === 'Reports' ? 'Reports' : 'Inputs'}
-            saved={reports.some((r) => r.id === report.id)}
-            save={() => persist([report, ...reports])}
-          />
+          <Suspense fallback={<p>Loading report…</p>}>
+            <Report
+              key={report.id}
+              report={report}
+              back={() => go(returnPage)}
+              backLabel={returnPage === 'Reports' ? 'Reports' : 'Inputs'}
+              saved={reports.some((r) => r.id === report.id)}
+              save={() => persist([report, ...reports])}
+            />
+          </Suspense>
         )}
         {page === 'Reports' && (
           <>
@@ -173,7 +183,11 @@ export default function App() {
             <Operations active={page === 'Operations'} investigate={() => go('Investigate')} />
           </div>
         )}
-        {page === 'Model lab' && <Lab />}
+        {page === 'Model lab' && (
+          <Suspense fallback={<p>Loading model lab…</p>}>
+            <Lab />
+          </Suspense>
+        )}
       </main>
       <dialog ref={guide} aria-labelledby="guide-title">
         <div className="row">

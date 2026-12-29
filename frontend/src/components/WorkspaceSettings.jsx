@@ -81,6 +81,19 @@ export default function WorkspaceSettings({ data, api, reload, perform }) {
           {data.storage.startsWith('SQLite') &&
             'The hosted disk can reset after a restart. Save an archive before redeployment.'}
         </p>
+        {data.recovery && (
+          <p role="status">
+            {data.recovery.failed
+              ? 'Snapshot failed. Automatic retries are active.'
+              : 'Version ' +
+                data.recovery.version +
+                ' · ' +
+                (data.recovery.restored ? 'Recovered at startup' : 'First startup') +
+                ' · Last verified ' +
+                new Date(data.recovery.verified * 1000).toLocaleString()}
+            . Keep a separate incident export.
+          </p>
+        )}
         <p>
           Encrypted exports include incident notes and events. They exclude credentials, team access and
           delivery settings. Restore requires the same vault key and an empty workspace. The archive
