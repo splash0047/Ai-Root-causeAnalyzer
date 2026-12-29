@@ -98,6 +98,8 @@ The default filter is critical only, with a 30-minute cooldown per incident fing
 
 ## Independent uptime alerts
 
+Both `HEAD` and `GET` on `/health` report the same readiness status. The owner's authenticated `/ops/overview` includes `uptime_probes` with the latest 384 requests identifying as UptimeRobot (Unix seconds, method and status). This in-memory list resets on restart. User agents can be spoofed. Check the provider dashboard for confirmed availability and alert delivery.
+
 1. In **Operations → Settings → Uptime monitoring**, select **Copy health URL**. The public target is `https://splash0047-rca-backend.hf.space/health`. Never include a workspace key.
 2. Open [UptimeRobot setup](https://dashboard.uptimerobot.com/sign-up) and paste the address in **Website to monitor**. Complete registration and email confirmation. Existing users can [sign in](https://dashboard.uptimerobot.com/login) and add an HTTP monitor.
 3. Select a five-minute interval and verify the first successful check in UptimeRobot. This monitor operates separately from GitHub Actions. A green response from Rootcause alone does not establish whether this external monitor is running.
