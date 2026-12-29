@@ -84,6 +84,7 @@ node compare.mjs before.csv after.csv predicted actual > report.json
 | Missing data | Blank rate up at least 5 percentage points | Check joins, delayed partitions and missing keys |
 | Numeric shift | Two-sample KS distance at least 0.20 | Inspect quartiles, units and feature transforms |
 | Category shift | Total variation distance at least 0.20 | Compare population mix and category mappings |
+| Scored coverage | Less than 80% in either batch limits evidence. A decrease of at least 10 percentage points triggers review | Check label delays, missing predictions and join failures |
 | Accuracy | Drop of at least 5 percentage points | Verify class mapping, label coverage and model release |
 | Group error | Error increase at least 10 points beyond any batch-wide increase, with 20 scored rows per group per file | Review errors within the group and rerun the previous model on those rows |
 
