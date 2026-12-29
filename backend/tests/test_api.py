@@ -24,6 +24,23 @@ class TestHealth:
         r = client.get("/health")
         assert r.status_code == 200
 
+    def test_monitor_head_checks_are_private_and_bounded(self):
+        receipts = app.state.uptime_probes
+        assert receipts.maxlen == 384
+        receipts.clear()
+        assert client.head("/health").status_code == 200
+        assert not receipts
+        result = client.head("/health", headers={"User-Agent": "Mozilla/5.0 (compatible; UptimeRobot/2.0)"})
+        assert result.status_code == 200
+        assert result.content == b""
+        assert result.headers["cache-control"] == "no-store"
+        assert len(receipts) == 1
+        assert set(receipts[0]) == {"at", "method", "status"}
+        assert receipts[0]["method"] == "HEAD"
+        assert receipts[0]["status"] == 200
+        receipts.clear()
+        assert "uptime_probes" not in client.get("/health").json()
+
     @pytest.mark.parametrize("failed,lag", [(True, 0), (False, 180)])
     def test_unhealthy_hosted_workspace_returns_503(self, monkeypatch, failed, lag):
         from types import SimpleNamespace
@@ -37,6 +54,7 @@ class TestHealth:
         monkeypatch.setattr(main.tasks, "heartbeat", time.monotonic() - lag)
         result = client.get("/health")
         assert result.status_code == 503
+        assert client.head("/health").status_code == 503
         assert result.json()["status"] == "degraded"
         assert result.headers["cache-control"] == "no-store"
 
