@@ -131,3 +131,34 @@ test('install template matches deployed monitor and safely quotes selected workf
   assert.throws(() => workflowFor(template, ['Rootcause monitor']))
   assert.throws(() => workflowFor(template, ['${{ github.token }}']))
 })
+
+import { inspectLog } from '../src/analysis/logs.js'
+import { compare } from '../src/analysis/compare.js'
+test('resolved retries never displace the terminal cause and readers agree', () => {
+  const input = 'Connection refused, retrying...\nConnected successfully\nModuleNotFoundError: pandas'
+  assert.equal(diagnose(input).code, 'dependency')
+  assert.equal(inspectLog(input).line, 3)
+  assert.equal(diagnose('Connection refused\nConnection restored').code, 'unknown')
+  assert.equal(
+    inspectLog('Your push was rejected because it contains binary files.').title,
+    'Binary files rejected by remote',
+  )
+  assert.equal(
+    diagnose('2026-01-01T10:00:01Z Connection refused\n2026-01-01T10:02:30Z AssertionError', {
+      started_at: '2026-01-01T10:02:00Z',
+    }).code,
+    'test',
+  )
+})
+test('coverage loss requires review, sparse labels cannot imply stability', () => {
+  const build = (n) => ({
+    headers: ['x', 'pred', 'actual'],
+    rows: Array.from({ length: 1000 }, (_, i) => ['a', 'yes', i < n ? 'yes' : '']),
+  })
+  const options = { prediction: 'pred', label: 'actual' }
+  const report = compare(build(1000), build(30), options)
+  assert.equal(report.status, 'Review')
+  assert.deepEqual(report.coverage, [1, 0.03])
+  assert.equal(compare(build(30), build(30), options).status, 'Limited')
+  assert.equal(compare(build(1000), build(1000), options).status, 'Stable')
+})

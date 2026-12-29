@@ -79,6 +79,11 @@ function LogReader() {
           <p>
             <strong>Next check</strong> · {result.advice}
           </p>
+          {result.alternatives.map((item) => (
+            <p key={item.code}>
+              Also check {item.title} · line {item.line} · {item.evidence}
+            </p>
+          ))}
         </section>
       )}
     </>

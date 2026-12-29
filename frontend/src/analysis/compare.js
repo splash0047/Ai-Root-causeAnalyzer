@@ -4,6 +4,8 @@ export const rules = {
   missing: 0.05,
   accuracy: 0.05,
   minRows: 30,
+  minCoverage: 0.8,
+  coverageDrop: 0.1,
   minGroup: 20,
   excessError: 0.1,
 }
@@ -216,10 +218,13 @@ export function compare(baseline, current, { prediction = '', label = '' } = {})
   const spikes = fields.reduce((total, f) => total + (f.spikes || 0), 0)
   const skipped = fields.filter((f) => f.skipped).length
   const smallSample = data.some((d, i) => (performance?.[i].scored ?? d.rows.length) < rules.minRows)
+  const coverage = performance?.map((m, i) => m.scored / data[i].rows.length) ?? null
+  const coverageDrop = coverage && crosses(coverage[0] - coverage[1], rules.coverageDrop)
+  const lowCoverage = coverage?.some((c) => c < rules.minCoverage) ?? false
   const status =
-    regression || flagged || spikes
+    coverageDrop || regression || flagged || spikes
       ? 'Review'
-      : skipped || smallSample || !fields.length
+      : skipped || smallSample || lowCoverage || !fields.length
         ? 'Limited'
         : 'Stable'
   return {
@@ -230,6 +235,9 @@ export function compare(baseline, current, { prediction = '', label = '' } = {})
     prediction,
     label,
     performance,
+    coverage,
+    lowCoverage,
+    coverageDrop: Boolean(coverageDrop),
     regression: Boolean(regression),
     smallSample,
     flagged,

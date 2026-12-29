@@ -27,7 +27,7 @@ jobs:
     steps:
       - name: Analyze failed jobs
         id: diagnosis
-        uses: splash0047/Ai-Root-causeAnalyzer@50aff1b0cd324efcbe6f81e4839bb4f0dfcc306c
+        uses: splash0047/Ai-Root-causeAnalyzer@30a01e74628a6d82f37ecda5541fadd9de8291fa
         with:
           token: ${{ github.token }}
           run-id: ${{ inputs.run_id }}

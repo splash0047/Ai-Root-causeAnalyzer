@@ -12,7 +12,7 @@ export const signatures = {
     'Regenerate the lockfile with the project package manager and verify a clean install.',
   ],
   dependency: [
-    /ModuleNotFoundError:|Cannot find module |ERR_MODULE_NOT_FOUND|No matching distribution found|Could not resolve dependency|npm (?:error|ERR!) code ERESOLVE/i,
+    /ModuleNotFoundError:|ImportError:|Cannot find module |ERR_MODULE_NOT_FOUND|No matching distribution found|Could not resolve dependency|npm (?:error|ERR!) code ERESOLVE/i,
     'Missing or incompatible dependency',
     'Check the failing runtime version, package manifest, lockfile and import path.',
   ],
@@ -42,7 +42,7 @@ export const signatures = {
     'Verify the identity and permissions required by this step and the resource it accesses.',
   ],
   timeout: [
-    /ETIMEDOUT|TimeoutError:|operation timed out|exceeded the maximum execution time/i,
+    /ETIMEDOUT|TimeoutError:|timed out|exceeded the maximum execution time/i,
     'Operation timed out',
     'Check service latency and the step timeout. Review retries and queue delays.',
   ],
@@ -77,22 +77,53 @@ export function finding(code) {
   }
 }
 
-export function diagnose(text) {
-  let best
+// Rank only unresolved signals. When GitHub timestamps are available,
+// exclude earlier successful steps and cleanup outside the failed step.
+export function diagnose(text, step) {
+  const start = Date.parse(step?.started_at)
+  const stop = Date.parse(step?.completed_at)
+  const candidates = new Map()
   let line = 0
   const rules = Object.entries(signatures)
   for (const raw of text.split('\n')) {
     line++
-    // Strip ANSI formatting from terminal output.
     // eslint-disable-next-line no-control-regex
     const value = raw.slice(0, 4096).replace(/\x1b\[[0-9;]*m/g, '')
+    const timestamp = /^\d{4}-\d\d-\d\dT/.test(value) ? Date.parse(value.split(' ', 1)[0]) : NaN
+    if (timestamp < start || timestamp >= stop + 1000) continue
     if (/##\[group\]|##\[warning\]|##\[debug\]|^\S+ (?:Run |Post job cleanup\.)/.test(value)) continue
     if (/##\[error\]Process completed with exit code/.test(value)) break
+    if (
+      /\b(?:connected successfully|connection (?:restored|established)|reconnected|retry succeeded|service is ready)\b/i.test(
+        value,
+      )
+    ) {
+      for (const key of ['connection', 'dns', 'timeout']) candidates.delete(key)
+      continue
+    }
     const rule = rules.find(([, [re]]) => re.test(value))
     if (!rule) continue
     const code = rule[0]
-    const weight = /Caused by:/i.test(value) ? 3 : ['test', 'value'].includes(code) ? 1 : 2
-    if (!best || weight > best.weight || weight === 3) best = { code, line, weight }
+    const weight = /Caused by:/i.test(value)
+      ? 4
+      : /retrying|will retry/i.test(value)
+        ? 0
+        : /##\[error\]|\bfatal\b/i.test(value)
+          ? 3
+          : ['test', 'value'].includes(code)
+            ? 1
+            : 2
+    if (weight && weight >= (candidates.get(code)?.weight ?? 0))
+      candidates.set(code, { code, line, weight })
   }
-  return { code: best?.code ?? 'unknown', line: best?.line ?? null }
+  const ranked = [...candidates.values()]
+    .sort((a, b) => b.weight - a.weight || b.line - a.line)
+    .slice(0, 3)
+    .map(({ code, line, weight }) => ({
+      code,
+      line,
+      evidence:
+        weight >= 3 ? 'Explicit error' : weight === 2 ? 'Matched symptom' : 'Possible consequence',
+    }))
+  return { code: ranked[0]?.code ?? 'unknown', line: ranked[0]?.line ?? null, ranked }
 }
