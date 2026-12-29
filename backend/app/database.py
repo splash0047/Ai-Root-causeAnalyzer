@@ -3,7 +3,8 @@ AI Root Cause Analyzer - Database Layer
 SQLAlchemy async-compatible engine and session management.
 """
 from sqlalchemy import create_engine, Column, Integer, Float, String, Boolean, Text, DateTime, JSON
-from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.orm import Session, sessionmaker, declarative_base
+from app.recovery import Snapshots, StorageUnavailable
 from sqlalchemy.sql import func
 
 from app.config import settings
@@ -27,7 +28,31 @@ if _db_url.startswith("postgresql"):
 else:
     engine = create_engine(_db_url, pool_pre_ping=True, pool_size=10)
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+snapshots = None
+mount = os.getenv("RCA_SNAPSHOT_DIR")
+if mount and engine.dialect.name == "sqlite":
+    snapshots = Snapshots(mount, engine.url.database, os.getenv("RCA_VAULT_KEY") or settings.API_KEY)
+    snapshots.restore()
+
+    from sqlalchemy import event
+    from app.recovery import LIMIT
+
+    @event.listens_for(engine, "connect")
+    def cap_sqlite_size(connection, _record):
+        page_size = connection.execute("PRAGMA page_size").fetchone()[0]
+        connection.execute(f"PRAGMA max_page_count={LIMIT // page_size}")
+
+
+class WorkspaceSession(Session):
+    def commit(self):
+        if snapshots and snapshots.failed:
+            raise StorageUnavailable("Retry when recovery storage is back online.")
+        super().commit()
+        if snapshots:
+            snapshots.save()
+
+
+SessionLocal = sessionmaker(class_=WorkspaceSession, autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
 

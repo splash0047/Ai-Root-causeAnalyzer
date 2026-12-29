@@ -11,7 +11,7 @@ from sqlalchemy import func
 from pydantic import BaseModel, Field
 from typing import Literal
 from app.config import settings
-from app.database import get_db
+from app.database import get_db, snapshots
 from .models import Event, Incident, Setting, Task
 from .engine import lock, record, brief, evidence, channels, queue_notice, revision
 from .signals import SOURCES, normalize, digest
@@ -271,7 +271,17 @@ def overview(request: Request, db=Depends(get_db)):
         "open": open_count,
         "critical": critical,
         "mttr": mttr,
-        "storage": "SQLite · use a persistent volume on restart"
+        "recovery": {
+            "restored": snapshots.restored,
+            "version": snapshots.generation,
+            "verified": snapshots.last_verified,
+            "failed": snapshots.failed,
+        }
+        if snapshots
+        else None,
+        "storage": "Encrypted recovery snapshots"
+        if snapshots
+        else "SQLite · use a persistent volume on restart"
         if settings.DATABASE_URL.startswith("sqlite")
         else "PostgreSQL",
         "incidents": [brief(r) for r in rows],

@@ -17,6 +17,9 @@ from fastapi.responses import JSONResponse
 from app.guard import RequestGuard
 from app.ops.routes import router as ops_router
 from app.ops.tasks import worker
+from app.ops import tasks
+from app.recovery import StorageUnavailable
+from app.database import snapshots
 from contextlib import asynccontextmanager, suppress
 import asyncio
 
@@ -74,6 +77,15 @@ async def validation_error(_request, exc):
 
 # Auto-create tables on startup
 Base.metadata.create_all(bind=engine)
+if snapshots and not snapshots.restored:
+    snapshots.save()
+
+
+@app.exception_handler(StorageUnavailable)
+async def recovery_error(_request, _exc):
+    return JSONResponse(status_code=503, headers={"Retry-After": "30"},
+                        content={"detail": "Snapshot unavailable. Retry with the same delivery ID."})
+
 
 integrity_checker = DataIntegrityChecker(
     training_stats_path=settings.TRAINING_STATS_PATH
@@ -661,8 +673,15 @@ def run_demo_benchmark():
 
 @app.get("/health")
 def health_check():
+    worker_ok = tasks.heartbeat is not None and time.monotonic() - tasks.heartbeat < 120
+    durable = bool(snapshots and not snapshots.failed and snapshots.last_verified
+                   and time.time() - snapshots.last_verified < 300)
+    ready = lab_ready() and (not snapshots or (durable and worker_ok))
     return {
-        "status": "healthy" if lab_ready() else "degraded",
+        "status": "healthy" if ready else "degraded",
+        "worker_alive": worker_ok,
+        "storage": ("verified" if durable else "unavailable") if snapshots else
+                   ("postgres" if engine.dialect.name == "postgresql" else "local"),
         "model_loaded": model is not None,
         "auth_required": bool(settings.API_KEY),
         "rca_logic_version": settings.RCA_LOGIC_VERSION,

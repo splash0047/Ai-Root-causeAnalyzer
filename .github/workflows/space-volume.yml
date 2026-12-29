@@ -26,12 +26,17 @@ jobs:
         run: |
           from huggingface_hub import HfApi, Volume
           import os
+          import time
 
           api = HfApi(token=os.environ["HF_TOKEN"])
           space = "splash0047/rca-backend"
           bucket = "splash0047/rootcause-recovery"
           path = "/data/rootcause"
-          current = api.get_space_runtime(space).volumes or []
+          # GET /runtime can omit volumes. The Space resource includes them.
+          def mounts():
+              return api.space_info(space).runtime.volumes or []
+
+          current = mounts()
           if any(v.mount_path == path and (v.type != "bucket" or v.source != bucket or v.read_only) for v in current):
               raise SystemExit("Conflicting volume. Existing configuration left intact.")
           api.create_bucket(bucket, private=True, exist_ok=True)
@@ -39,7 +44,10 @@ jobs:
               raise SystemExit("Refusing to mount non-private storage.")
           if not any(v.mount_path == path for v in current):
               api.set_space_volumes(space, volumes=current + [Volume(type="bucket", source=bucket, mount_path=path, read_only=False)])
-          if not any(v.mount_path == path and v.source == bucket and not v.read_only
-                     for v in api.get_space_runtime(space).volumes or []):
+          for attempt in range(12):
+              if any(v.mount_path == path and v.source == bucket and not v.read_only for v in mounts()):
+                  break
+              time.sleep(5)
+          else:
               raise SystemExit("Writable private volume not confirmed.")
           print("Private recovery storage attached")
