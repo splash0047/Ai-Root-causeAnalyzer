@@ -98,7 +98,9 @@ The default filter is critical only, with a 30-minute cooldown per incident fing
 
 ## Independent uptime alerts
 
-In **Operations → Settings → Uptime monitoring**, open [UptimeRobot setup](https://uptimerobot.com/quick-start/?url=https%3A%2F%2Fsplash0047-rca-backend.hf.space%2Fhealth). Confirm the target is `https://splash0047-rca-backend.hf.space/health`, enter your alert email on the provider's site and confirm the activation email. Check the first successful result in the provider dashboard. This optional external monitor operates separately from GitHub Actions. No workspace key is needed.
+1. In **Operations → Settings → Uptime monitoring**, select **Copy health URL**. The public target is `https://splash0047-rca-backend.hf.space/health`. Never include a workspace key.
+2. Open [UptimeRobot setup](https://dashboard.uptimerobot.com/sign-up) and paste the address in **Website to monitor**. Complete registration and email confirmation. Existing users can [sign in](https://dashboard.uptimerobot.com/login) and add an HTTP monitor.
+3. Select a five-minute interval and verify the first successful check in UptimeRobot. This monitor operates separately from GitHub Actions. A green response from Rootcause alone does not establish whether this external monitor is running.
 
 The hosted API returns HTTP 503 when the model is unavailable, the snapshot is stale or failing, or the delivery worker stops reporting. A healthy response is HTTP 200. Both responses disable caching. A probe measures readiness at a moment in time and cannot guarantee that every webhook arrived.
 
