@@ -143,10 +143,10 @@ function Conversation({ item }) {
         if (controller.signal.aborted || extra.length > 900) break
         if (/was caused by|root cause is|definitely|confirmed cause|caused the failure/i.test(extra))
           throw Error('Unsupported certainty')
-        if (!/\[[EH]\d+\]/.test(extra))
+        if (!/\[[EHR]\d+\]/.test(extra))
           setTurns((prev) => prev.map((t, i) => (i === prev.length - 1 ? { ...t, extra } : t)))
       }
-      const cited = [...extra.matchAll(/\[([EH]\d+)\]/g)].map((m) => m[1])
+      const cited = [...extra.matchAll(/\[([EHR]\d+)\]/g)].map((m) => m[1])
       if (
         controller.signal.aborted ||
         !extra.trim() ||

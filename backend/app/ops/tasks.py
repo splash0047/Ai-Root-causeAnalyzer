@@ -3,12 +3,13 @@
 import asyncio
 import os
 import time
+import re
 import smtplib
 from email.message import EmailMessage
 import httpx
 from app.database import SessionLocal
 from .engine import record, brief
-from .models import Task, Incident
+from .models import Task, Incident, Setting
 from .github import SITE, job_evidence
 
 
@@ -53,9 +54,17 @@ def notify(incident, data):
             if channel == "discord"
             else {"text": text}
         )
+    if channel in ("jira", "github"):
+        ticket_key = f"ticket-{channel}-{incident.id}"
+        with SessionLocal() as db:
+            existing = db.get(Setting, ticket_key)
+            ticket = existing.value if existing else ""
+        if ticket:
+            url += "/" + ticket + ("/comments" if channel == "github" else "/comment")
+            payload = {"body": text}
     if not url.startswith("https://"):
         raise ValueError("HTTPS required")
-    httpx.post(
+    response = httpx.post(
         url,
         json=payload,
         headers=headers,
@@ -63,6 +72,13 @@ def notify(incident, data):
         timeout=12,
         follow_redirects=False,
     ).raise_for_status()
+    if channel in ("jira", "github") and not ticket:
+        ticket = str(response.json()["number" if channel == "github" else "key"])
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", ticket):
+            raise ValueError("Invalid ticket identifier")
+        with SessionLocal() as db:
+            db.merge(Setting(name=ticket_key, value=ticket))
+            db.commit()
 
 
 def drain_one():

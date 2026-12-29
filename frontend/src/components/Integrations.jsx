@@ -83,6 +83,16 @@ function GitHub({ api, perform, reload }) {
                 : 'Register GitHub App'}
             <ArrowUpRight />
           </Button>
+          {status?.configured && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                perform(async () => toast.success((await api('/integrations/github/check', {})).message))
+              }
+            >
+              Test GitHub connection
+            </Button>
+          )}
           {status?.slug && (
             <Button asChild variant="outline">
               <a
@@ -158,7 +168,14 @@ export function Integrations({ data, api, perform, reload }) {
           Setup guide ↗
         </a>
       </div>
-      <p>Give each sender its own credential. Keep the workspace key private. {data.storage}.</p>
+      <p>
+        Connect a sender, then confirm its first receipt here. Receiver checks validate credentials.
+        Delivery depends on your external sender.
+      </p>
+      <p>
+        Each source type shares one credential across its senders. Keep the workspace key private.{' '}
+        {data.storage}.
+      </p>
       <div className="providerGrid">
         {Object.entries(providers).map(([key, [label]]) => {
           const item = data.sources.find((s) => s.name === key)
@@ -166,7 +183,10 @@ export function Integrations({ data, api, perform, reload }) {
             <button className="sourceCard" key={key} onClick={() => setSelected(key)}>
               <span>
                 <strong>{label}</strong>
-                <small>{date(item?.last)}</small>
+                <small>
+                  {date(item?.last)}
+                  {item?.configured && !item.last ? ' · Awaiting delivery' : ''}
+                </small>
               </span>
               <span className={'statusPill ' + (item?.configured ? 'connected' : '')}>
                 {item?.configured ? 'Manage' : 'Set up'}
@@ -211,6 +231,18 @@ export function Integrations({ data, api, perform, reload }) {
               Send the token in the Authorization header as a Bearer credential. Each request accepts up
               to 2 MiB and {['logs', 'metrics', 'traces'].includes(selected) ? 2048 : 250} signals.
             </p>
+          )}
+          {info?.configured && (
+            <Button
+              variant="outline"
+              onClick={() =>
+                perform(async () =>
+                  toast.success((await api('/integrations/' + selected + '/check', {})).message),
+                )
+              }
+            >
+              Check receiver
+            </Button>
           )}
           {credential ? (
             <>

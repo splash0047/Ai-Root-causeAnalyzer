@@ -554,3 +554,111 @@ def test_invited_access_revoke_and_restore(admin, monkeypatch):
     assert reply.json()["owner"] == "test"
     assert admin.post("/ops/members/123/remove").status_code == 200
     assert member.get("/ops/overview").status_code == 401
+
+
+def test_receiver_history_and_projection(admin):
+    h = credential(admin, "metrics")
+    assert admin.post("/ops/integrations/metrics/check").status_code == 200
+    now = time.time() - 4
+    points = [
+        dict(asDouble=v, timeUnixNano=str(int((now - i * 30) * 1e9)))
+        for i, v in enumerate([0.83, 0.79, 0.75, 0.71, 0.67])
+    ]
+    body = {
+        "resourceMetrics": [
+            {
+                "resource": {
+                    "attributes": [
+                        {"key": "service.name", "value": {"stringValue": "cart"}}
+                    ]
+                },
+                "scopeMetrics": [
+                    {
+                        "metrics": [
+                            {
+                                "name": "system.cpu.utilization",
+                                "gauge": {"dataPoints": points},
+                            }
+                        ]
+                    }
+                ],
+            }
+        ]
+    }
+    admin.post("/v1/metrics", json=body, headers=h)
+    result = admin.get("/ops/feed").json()
+    assert len(result["events"]) == 5 and len(result["trends"]) == 1
+    assert result["trends"][0]["minutes"] == 1
+    assert admin.get("/ops/overview").json()["open"] == 0
+    for name in ("cart", "storage"):
+        admin.post(
+            "/ops/runbooks",
+            json=dict(title="Known issue", service=name, text="Review capacity"),
+        )
+    credentials = credential(admin, "events")
+    row = admin.post(
+        "/hooks/events",
+        headers=credentials,
+        json=dict(service="cart", message="OOMKilled"),
+    ).json()
+    info = admin.get("/ops/incidents/" + row["incidents"][0]).json()
+    assert [r["service"] for r in info["runbooks"]] == ["cart"]
+
+
+def test_slack_signature_and_membership(admin, monkeypatch):
+    monkeypatch.setenv("SLACK_TEAM_ID", "team")
+    monkeypatch.setenv("SLACK_USER_IDS", "member")
+    monkeypatch.setenv("SLACK_SIGNING_SECRET", "fixture")
+
+    def command(user, age):
+        t = str(int(time.time()) - age)
+        content = f"team_id=team&user_id={user}&text=open"
+        signature = (
+            "v0="
+            + hmac.digest(b"fixture", f"v0:{t}:{content}".encode(), "sha256").hex()
+        )
+        return TestClient(app).post(
+            "/hooks/slack/commands",
+            content=content,
+            headers={"X-Slack-Request-Timestamp": t, "X-Slack-Signature": signature},
+        )
+
+    assert command("other", 0).status_code == 401
+    assert command("member", 400).status_code == 401
+    assert command("member", 0).json()["response_type"] == "ephemeral"
+
+
+@pytest.mark.parametrize(
+    "channel,suffix", [("github", "/12/comments"), ("jira", "/TEAM-12/comment")]
+)
+def test_ticket_is_reused(admin, monkeypatch, channel, suffix):
+    from unittest.mock import MagicMock
+
+    env = dict(
+        RCA_ISSUE_REPO="owner/repo",
+        RCA_ISSUE_TOKEN="fixture",
+        JIRA_USER="fixture",
+        JIRA_TOKEN="fixture",
+        JIRA_PROJECT="TEAM",
+        JIRA_BASE_URL="https://example.invalid",
+    )
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    send = MagicMock()
+    send.return_value.raise_for_status.return_value.json.return_value = {
+        "number": 12,
+        "key": "TEAM-12",
+    }
+    h = credential(admin, "events")
+    monkeypatch.setattr(tasks.httpx, "post", send)
+    admin.post(
+        "/ops/notifications", json={"channels": [channel], "critical_only": False}
+    )
+    for kind in ("error", "recovery"):
+        admin.post(
+            "/hooks/events",
+            headers=h,
+            json=dict(service="web", key="k", kind=kind, message="Error"),
+        )
+        assert tasks.drain_one()
+    assert len(send.call_args_list) == 2 and send.call_args.args[0].endswith(suffix)

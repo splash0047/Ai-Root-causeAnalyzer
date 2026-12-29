@@ -28,3 +28,15 @@ test('assistant avoids inventing evidence or impact', () => {
   assert.match(answer(item, 'how many users?').text, /no verified count/)
   assert.equal(answer(item, 'current weather?').topic, 'other')
 })
+test('service runbooks are retrieved by the requested subject and cited', () => {
+  const scoped = {
+    ...item,
+    runbooks: [
+      { title: 'Restart', text: 'Check readiness.' },
+      { title: 'Connection pool', text: 'Check occupancy.' },
+    ],
+  }
+  const result = answer(scoped, 'Show the connection pool runbook')
+  assert.deepEqual(result.refs, ['R2'])
+  assert.match(result.text, /occupancy/)
+})

@@ -10,6 +10,8 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
+import { InlineAssistant } from './Assistant'
+import { singleFinding } from '../analysis/assistant'
 import { readRepository, changes, workflowFor, monitorPath } from '../analysis/monitor'
 import template from '../analysis/rootcause.yml?raw'
 
@@ -142,7 +144,7 @@ function Changes({ repo, id, token }) {
           <summary>
             {result.same
               ? 'Same commit as last pass. Check environment or flaky tests.'
-              : result.count + ' commits since last pass'}
+              : result.count + (result.count === 1 ? ' commit' : ' commits') + ' since last pass'}
           </summary>
           {result.files.map((f) => (
             <div className="changedFile" key={f.path}>
@@ -222,6 +224,14 @@ function Feed({ data, token }) {
               <>
                 <h3>{result.title}</h3>
                 <p>{result.advice}</p>
+                <InlineAssistant
+                  item={singleFinding(
+                    data.repo,
+                    result.title,
+                    run.workflow + ' · ' + run.sha,
+                    result.advice,
+                  )}
+                />
               </>
             ) : (
               <p>
