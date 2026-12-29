@@ -12,7 +12,7 @@ pinned: false
 
 **Find where a failure started and verify recovery.** Rootcause links errors across services, checks recent deployments and ranks explanations with evidence. Its public tools also investigate GitHub Actions failures and model accuracy regressions.
 
-[**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Incident workspace](https://splash0047.github.io/Ai-Root-causeAnalyzer/#incidents) · [Connect services](docs/operations.md) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
+[**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Service status](https://splash0047.github.io/Ai-Root-causeAnalyzer/#status) · [Incident workspace](https://splash0047.github.io/Ai-Root-causeAnalyzer/#incidents) · [Connect services](docs/operations.md) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
 
 ![Rootcause dashboard showing the checkout timeline, simulated service signals and a likely cause](docs/screenshots/incident-home.jpg)
 
@@ -21,7 +21,7 @@ The homepage is an interactive example. Select a timeline event or change the ch
 ## Try it in a minute
 
 1. Open [Ask Rootcause](https://splash0047.github.io/Ai-Root-causeAnalyzer/#ask) and pick **What caused this failure?** No sign-in is required for sample incidents.
-2. Follow the evidence links to see which service failed first. Ask what to check next, then export a postmortem.
+2. Use **Incident replay** to step through the evidence and see which service calls were observed. Ask what to check next, then export a postmortem.
 3. For your own data, open the assistant from an incident, an application trace or a dataset report. Use [Prepare a repair](docs/operations.md#review-a-repair) to review a proposed patch and regression test.
 
 **AI is optional.** The assistant can retrieve evidence with no model download. For generated suggestions, enable the browser model on supported devices or load Qwen2.5 0.5B Instruct (about 491 MB, cached when possible). Inference runs locally without a paid API key. Verify suggestions against the cited observations.
@@ -48,7 +48,7 @@ This screenshot shows **Run verification** in a production build with a disposab
 | --- | --- | --- |
 | Incident assistant | Ask follow-up questions about one investigation | Evidence links, service runbooks, next checks and an exportable postmortem |
 | Activity and trends | Filter recent signals, traces and deployments | Event order and projections for sustained metric increases |
-| Team response | Invite GitHub viewers and responders, then record verified fixes | Shared runbooks, encrypted incident exports and optional Slack lookups |
+| Team response | Invite GitHub viewers and responders, then record verified fixes | Shared runbooks, encrypted incident exports and optional signed Slack and Teams queries |
 | Production incidents | Forward signed GitHub App or Sentry events, OTLP JSON, grouped alerts or deployment events | Linked timeline, ranked hypotheses, repeated symptoms and previous verified fixes |
 | Incident response | Assign an owner, review evidence, export a repair checklist and verify recovery | Resolution history, 30-day mean recovery time and optional notifications or tickets |
 | Continuous monitoring | Connect a public or private GitHub repository and install the workflow once | Automatic failure analysis, a likely cause, log location and next check, even with the browser closed |
@@ -169,11 +169,18 @@ The [Wine regression test](backend/scripts/check_csv_regression.py) trains a cla
 
 This controlled test verifies a known injected fault. Real incidents require confirmation against the upstream transformation, release or service logs. [Decision rules and limitations](docs/guide.md#interpreting-a-report) explain the thresholds and sample sizes.
 
+### Evidence and recovery checks
+
+- The ranker follows parent and child span IDs to distinguish a failed dependency from a sibling on the same trace. The assistant cites the selected event. Timing alone is weak evidence. [Send trace data](docs/operations.md#forward-app-events).
+- [Three historical Actions failures](frontend/test/historical.test.js) exercise the log classifier against sanitized excerpts. These known failures supplement the synthetic evaluation. They cannot estimate accuracy on unseen incidents.
+- A [local storage exercise](backend/scripts/check_ingestion.py) with eight writers accepted 3,000 events, ignored 3,000 retries and recovered 3,000 events from an encrypted snapshot. Reproduce with `python backend/scripts/check_ingestion.py --workers 8 --batches 60 --size 50`. This excludes HTTP, external storage and provider latency.
+- CI checks PostgreSQL retries across four processes, starts the Compose demo and exercises the status page, repair review and incident preview in Chrome. [Self-host an isolated workspace](docs/operations.md#isolated-workspaces).
+
 ## Hosting limits
 
 [Live readiness](https://splash0047-rca-backend.hf.space/health) · [Availability checks](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml) · [Recovery guide](docs/operations.md#hosted-recovery)
 
-The hosted deployment uses GitHub Pages, a free Hugging Face Space and a private storage bucket. It verifies encrypted snapshots after commits and restores the database before startup. Scheduled checks run every 30 minutes, independently of the browser. GitHub workflow failures trigger the separate repository monitor.
+The hosted deployment uses GitHub Pages, a free Hugging Face Space and a private storage bucket. It verifies encrypted snapshots after commits and restores the database before startup. UptimeRobot targets the health endpoint every five minutes. Additional GitHub checks are scheduled twice an hour and may be delayed. The status page counts requests observed by the current process. Missing observations remain unknown. GitHub workflow failures trigger the separate repository monitor.
 
 This setup serves a single small workspace with a 64 MiB SQLite limit. A delayed schedule, cold start or provider outage can interrupt ingestion. Senders should retry deliveries with the same ID. There is no guaranteed uptime. Use backed-up PostgreSQL and an always-on worker for high-volume or time-critical monitoring.
 

@@ -59,7 +59,7 @@ export default function Health() {
           [
             ['Model', data.model_loaded],
             ['Incident worker', data.worker_alive],
-            ['Recovery storage', data.storage === 'verified', data.storage],
+            ['Recovery storage', ['verified', 'postgres'].includes(data.storage), data.storage],
           ].map(([name, ok, description]) => (
             <div className="healthItem" key={name}>
               {name}

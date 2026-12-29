@@ -589,3 +589,22 @@ def test_public_health_history_is_aggregate_only():
         assert "hours" not in client.get("/health").json()
     finally:
         receipts.clear()
+
+
+def test_postgres_health_requires_recent_worker_database_access(monkeypatch):
+    import importlib
+    import time
+    from types import SimpleNamespace
+
+    main = importlib.import_module("app.main")
+    monkeypatch.setattr(
+        main, "engine", SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    )
+    monkeypatch.setattr(main.tasks, "heartbeat", time.monotonic() - 121)
+    result = client.get("/health")
+    assert result.status_code == 503
+    assert result.json()["storage"] == "unavailable"
+    monkeypatch.setattr(main.tasks, "heartbeat", time.monotonic())
+    result = client.get("/health")
+    assert result.status_code == 200
+    assert result.json()["storage"] == "postgres"

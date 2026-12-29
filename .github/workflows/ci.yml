@@ -85,6 +85,8 @@ jobs:
       run: npm run build
 
   compose-smoke:
+    env:
+      RCA_API_KEY: fixture-only-disposable-browser-key-000000
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -110,6 +112,12 @@ jobs:
         done
         python -c 'import json; result=json.load(open("/tmp/rca-health.json")); assert result["model_loaded"] and result["status"] == "healthy", result'
         curl --fail --silent http://localhost:5173/ > /dev/null
+    - name: Exercise status, replay, repair approval and incident preview in Chrome
+      run: |
+        python -m venv "$RUNNER_TEMP/browser-env"
+        source "$RUNNER_TEMP/browser-env/bin/activate"
+        python -m pip install playwright==1.55.0
+        python .github/checks/browser.py
     - name: Stop the demo
       if: always()
       run: docker compose down -v
