@@ -16,6 +16,14 @@ pinned: false
 
 ## Try it in a minute
 
+1. Open [Ask Rootcause](https://splash0047.github.io/Ai-Root-causeAnalyzer/#ask) and pick **What caused this failure?** No sign-in is required for sample incidents.
+2. Follow the evidence links to see which service failed first. Ask what to check next, then export a postmortem.
+3. For your own data, open the assistant from an incident, an application trace or a dataset report. Use [Prepare a repair](docs/operations.md#review-a-repair) to review a proposed patch and regression test.
+
+**AI is optional.** The assistant can retrieve evidence with no model download. For generated suggestions, enable the browser model on supported devices or load Qwen2.5 0.5B Instruct (about 491 MB, cached when possible). Inference runs locally without a paid API key. Verify suggestions against the cited observations.
+
+### Explore a model regression
+
 Open **Investigate → Datasets → Checkout fraud**. In this synthetic example, accuracy falls from **96.8% to 88.8%** across two batches of 800 predictions. The share of mobile traffic stays at 25%, but mobile errors rise from **7 to 71 out of 200**. That narrows the next investigation to the mobile prediction path, even though the input distributions look stable.
 
 ![Rootcause report showing the accuracy drop and a 32 percentage point increase in mobile errors](docs/screenshots/report.png)
@@ -26,12 +34,15 @@ A checkout request times out. The same trace shows a storage error four seconds 
 
 ![Operations showing ranked evidence for a controlled checkout failure](docs/screenshots/incident.png)
 
-This screenshot shows **Run verification** in a production build with a disposable test database. The exercise rolls back its events. [Operations](docs/operations.md) requires the workspace key. Public investigation tools work without it.
+This screenshot shows **Run verification** in a production build with a disposable test database. The exercise rolls back its events. [Operations](docs/operations.md) requires an owner key or a GitHub account invited by the owner. Public investigation tools work without it.
 
 ## What you can investigate
 
 | Starting point | How to use it | Evidence you get |
 | --- | --- | --- |
+| Incident assistant | Ask follow-up questions about one investigation | Evidence links, service runbooks, next checks and an exportable postmortem |
+| Activity and trends | Filter recent signals, traces and deployments | Event order and projections for sustained metric increases |
+| Team response | Invite GitHub viewers and responders, then record verified fixes | Shared runbooks, encrypted incident exports and optional Slack lookups |
 | Production incidents | Forward signed GitHub App or Sentry events, OTLP JSON, grouped alerts or deployment events | Linked timeline, ranked hypotheses, repeated symptoms and previous verified fixes |
 | Incident response | Assign an owner, review evidence, export a repair checklist and verify recovery | Resolution history, 30-day mean recovery time and optional notifications or tickets |
 | Continuous monitoring | Connect a public or private GitHub repository and install the workflow once | Automatic failure analysis, a likely cause, log location and next check, even with the browser closed |
@@ -51,7 +62,7 @@ For your own repository, select **Private repository** if needed and use a fine-
 
 The [analyzer](monitor/analyze.mjs) inspects failed job logs, publishes a GitHub run summary and retains a structured report for up to 14 days. The dashboard links to the original job and the investigation. Raw log lines stay on GitHub. [Setup, limits and troubleshooting](docs/guide.md#continuous-github-monitoring)
 
-The monitor distinguishes an installed workflow from a verified report and flags missing recent coverage. **Compare with last pass** highlights source, configuration and dependency changes. Private comparisons require Contents read. The separate [GitHub App](docs/operations.md#connect-github) can send signed events directly to the backend for centralized triage.
+The monitor distinguishes an installed workflow from a verified report and flags missing recent coverage. **Compare with last pass** links commit subjects and highlights source, configuration and dependency changes. Private comparisons require Contents read. The separate [GitHub App](docs/operations.md#connect-github) can send signed events directly to the backend for centralized triage.
 
 ## Inside the app
 
@@ -94,6 +105,9 @@ flowchart TD
     Store --> Evidence["Trace and release correlation"]
     Evidence --> Workspace["Authenticated Operations UI"]
     Workspace -->|Verify recovery| Store
+    Workspace --> Chat["Evidence and runbooks in the browser"]
+    Chat --> Model["Optional local language model"]
+    Chat --> Draft["Postmortem and repair review"]
     Store --> Queue["Delivery queue"]
     Queue --> Channels["Opt-in alerts and tickets"]
 ```
@@ -136,6 +150,8 @@ flowchart TD
 | False alerts on healthy control events | 0 of 6 |
 | Replayed deliveries ignored | 3 of 3 |
 
+A separate stress test repeats 20 fault descriptions across ten log formats and noise conditions. The expected cause ranked first in **169 of 200** variants and in the top three in **180 of 200**. The ranker returned an inconclusive result for 18. The inputs overlap by design. This test measures the incident ranker, independently of the optional language model.
+
 Run [the evaluation](backend/scripts/evaluate_incidents.py) with `python backend/scripts/evaluate_incidents.py`. CI checks the fixture results and verified recovery. These small, synthetic cases measure regressions in the implementation. Production accuracy needs independently labeled incidents.
 
 ### Model regression check
@@ -143,6 +159,10 @@ Run [the evaluation](backend/scripts/evaluate_incidents.py) with `python backend
 The [Wine regression test](backend/scripts/check_csv_regression.py) trains a classifier on 78 records and scores the same 100 held-out rows twice. Multiplying one input, alcohol, by 100 drops accuracy from **95% to 33%**. Rootcause flags only that field and identifies the 100× scaling factor. Reversing the scale reduces the distribution distance from **1.0 to 0.0**.
 
 This controlled test verifies a known injected fault. Real incidents require confirmation against the upstream transformation, release or service logs. [Decision rules and limitations](docs/guide.md#interpreting-a-report) explain the thresholds and sample sizes.
+
+## Hosting limits
+
+The public deployment uses GitHub Pages and a free Hugging Face Space. The backend can sleep and its SQLite data can disappear on rebuild. Export an encrypted incident archive before a rebuild. A durable, always-on monitoring deployment needs persistent storage and an always-on worker. Each installation hosts one trusted workspace. [Access, recovery and provider setup](docs/operations.md)
 
 ## Run locally
 

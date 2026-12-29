@@ -186,10 +186,12 @@ test('change review compares a prior passing run on the same branch and repo onl
       previous,
     ] })
     assert.equal(url, 'https://api.github.com/repos/team/project/compare/healthy...broken')
-    return Response.json({ total_commits: 4, files: [{ filename: 'package.json', changes: 2, patch: '+ "react": "^19.0.0"\n+ unrelated' }] })
+    return Response.json({ total_commits: 4, commits: [{sha: 'broken', commit: {message: 'Change deps\nLong body'}}], files: [{ filename: 'package.json', changes: 2, patch: '+ "react": "^19.0.0"\n+ unrelated' }] })
   })
   const result = await changes('team/project', 9)
   assert.equal(result.count, 4)
+  assert.equal(result.commits[0].subject, 'Change deps')
+  assert.equal(result.commits[0].link, 'https://github.com/team/project/commit/broken')
   assert.equal(result.files[0].kind, 'Dependency')
   assert.equal(result.files[0].dependencyChanges.length, 1)
   assert.equal(result.files[0].patch, undefined)

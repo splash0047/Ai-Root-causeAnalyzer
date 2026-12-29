@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUp,
@@ -29,11 +30,14 @@ function exportReport(item) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
+const Repair = lazy(() => import('./Repair'))
 function Conversation({ item }) {
+  const [repair, setRepair] = useState(false)
   const [turns, setTurns] = useState([])
   const [input, setInput] = useState('')
   const [mode, setMode] = useState('checking')
   const [busy, setBusy] = useState(false)
+  const [chatBusy, setChatBusy] = useState(false)
   const [highlight, setHighlight] = useState('')
   const model = useRef(null)
   const cancel = useRef(null)
@@ -121,6 +125,7 @@ function Conversation({ item }) {
     const controller = new AbortController()
     cancel.current = controller
     setBusy(true)
+    setChatBusy(true)
     const timer = setTimeout(() => controller.abort(), 100000)
     try {
       const facts = records
@@ -171,193 +176,212 @@ function Conversation({ item }) {
         )
     } finally {
       clearTimeout(timer)
-      if (cancel.current === controller) setBusy(false)
+      if (cancel.current === controller) {
+        setBusy(false)
+        setChatBusy(false)
+      }
     }
   }
   const suggestions = turns.length
     ? ['What should I check next?', 'Previous fixes', 'How do I test it?', 'What changed?']
     : ['What caused this failure?', 'What changed?', 'How do I fix it?']
   return (
-    <div className="askGrid">
-      <section className="chatPane">
-        <div className="chatTop">
-          <span className="modeDot" />
-          <strong>{mode === 'active' ? 'On-device AI' : 'Evidence search'}</strong>
-          <small>Private to this tab</small>
-          <button
-            type="button"
-            className="plain"
-            onClick={reset}
-            aria-label="Clear conversation"
-            title="Clear conversation"
-          >
-            <RotateCcw />
-          </button>
-        </div>
-        <div className="messages" role="log" aria-label="Investigation conversation" ref={history}>
-          <div className="message">
-            <span className="askMark">
-              <MessageSquareText />
-            </span>
-            <div>
-              <strong>Ask Rootcause</strong>
-              <p>
-                I’m looking at <b>{item.title}</b>. Ask about the evidence, a previous fix or the next
-                check.
-              </p>
+    <>
+      <div className="askGrid">
+        <section className="chatPane">
+          <div className="chatTop">
+            <span className="modeDot" />
+            <strong>{mode === 'active' ? 'On-device AI' : 'Evidence search'}</strong>
+            <small>Private to this tab</small>
+            <button
+              type="button"
+              className="plain"
+              onClick={reset}
+              disabled={busy}
+              aria-label="Clear conversation"
+              title="Clear conversation"
+            >
+              <RotateCcw />
+            </button>
+          </div>
+          <div className="messages" role="log" aria-label="Investigation conversation" ref={history}>
+            <div className="message">
+              <span className="askMark">
+                <MessageSquareText />
+              </span>
+              <div>
+                <strong>Ask Rootcause</strong>
+                <p>
+                  I’m looking at <b>{item.title}</b>. Ask about the evidence, a previous fix or the next
+                  check.
+                </p>
+              </div>
+            </div>
+            {turns.map((t, i) => (
+              <div key={i}>
+                <div className="question">{t.q}</div>
+                <div className="message">
+                  <span className="askMark">
+                    <MessageSquareText />
+                  </span>
+                  <div>
+                    <div className="chatText">{t.text}</div>
+                    <div className="refList">
+                      {t.refs.map((id) => (
+                        <button
+                          type="button"
+                          key={id}
+                          onClick={() => {
+                            setHighlight(id)
+                            evidence.current.get(id)?.focus({ preventScroll: true })
+                            evidence.current.get(id)?.scrollIntoView({ block: 'nearest' })
+                          }}
+                        >
+                          {id}
+                        </button>
+                      ))}
+                    </div>
+                    {t.extra && (
+                      <div className="modelHint">
+                        <b>Model suggestion · verify independently</b>
+                        <p>{t.extra}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="composer">
+            <div className="quick">
+              {suggestions.map((q) => (
+                <button disabled={busy} type="button" key={q} onClick={() => ask(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                ask(input)
+              }}
+            >
+              <textarea
+                rows={2}
+                aria-label="Ask about this incident"
+                maxLength={700}
+                placeholder="Ask about this incident…"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    ask(input)
+                  }
+                }}
+              />
+              {chatBusy ? (
+                <button
+                  type="button"
+                  aria-label="Stop generation"
+                  onClick={() => cancel.current?.abort()}
+                >
+                  <X />
+                </button>
+              ) : (
+                <button disabled={busy || !input.trim()} aria-label="Send question">
+                  <ArrowUp />
+                </button>
+              )}
+            </form>
+            <div className="modelControl">
+              {mode === 'unavailable' ? (
+                <small>Built-in model unavailable. Evidence search still works.</small>
+              ) : mode === 'active' ? (
+                <small>
+                  <Check /> Local language model enabled
+                </small>
+              ) : mode === 'available' || mode === 'downloadable' || mode === 'downloading' ? (
+                <button type="button" className="plain" onClick={() => enable(false)}>
+                  <Sparkles />
+                  {mode === 'available' ? 'Enable on-device AI' : 'Download browser AI model (large)'}
+                </button>
+              ) : (
+                <small>
+                  {mode === 'failed'
+                    ? 'Model unavailable on this device. Evidence search is still active.'
+                    : mode === 'checking'
+                      ? 'Checking browser support…'
+                      : mode}
+                </small>
+              )}
+              {['failed', 'available', 'unavailable', 'downloadable', 'downloading'].includes(mode) && (
+                <button className="plain portable" type="button" onClick={() => enable(true)}>
+                  Load Qwen locally · 491 MB
+                </button>
+              )}
             </div>
           </div>
-          {turns.map((t, i) => (
-            <div key={i}>
-              <div className="question">{t.q}</div>
-              <div className="message">
-                <span className="askMark">
-                  <MessageSquareText />
-                </span>
+        </section>
+        <aside className="evidencePane">
+          <h3>
+            <Activity /> Evidence <small>{records.length}</small>
+          </h3>
+          {links.length > 0 && (
+            <div className="traceLinks">
+              {links.map(([caller, target]) => (
+                <div key={caller + target}>
+                  {caller}
+                  <ArrowRight />
+                  {target}
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="recordList">
+            {records.map((e) => (
+              <div
+                key={e.ref}
+                tabIndex={-1}
+                ref={(node) => {
+                  if (node) evidence.current.set(e.ref, node)
+                  else evidence.current.delete(e.ref)
+                }}
+                className={'evidenceRow ' + (highlight === e.ref ? 'chosen' : '')}
+              >
+                <b>{e.ref}</b>
                 <div>
-                  <div className="chatText">{t.text}</div>
-                  <div className="refList">
-                    {t.refs.map((id) => (
-                      <button
-                        type="button"
-                        key={id}
-                        onClick={() => {
-                          setHighlight(id)
-                          evidence.current.get(id)?.focus({ preventScroll: true })
-                          evidence.current.get(id)?.scrollIntoView({ block: 'nearest' })
-                        }}
-                      >
-                        {id}
-                      </button>
-                    ))}
-                  </div>
-                  {t.extra && (
-                    <div className="modelHint">
-                      <b>Model suggestion · verify independently</b>
-                      <p>{t.extra}</p>
-                    </div>
+                  <strong>{e.kind === 'history' ? 'Previous fix' : e.service}</strong>
+                  <p>{e.text}</p>
+                  {e.source === 'github' && e.run && /^[\w.-]+\/[\w.-]+$/.test(e.service) && (
+                    <a
+                      href={'https://github.com/' + e.service + '/actions/runs/' + e.run}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Open workflow ↗
+                    </a>
                   )}
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-        <div className="composer">
-          <div className="quick">
-            {suggestions.map((q) => (
-              <button disabled={busy} type="button" key={q} onClick={() => ask(q)}>
-                {q}
-              </button>
             ))}
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              ask(input)
-            }}
-          >
-            <textarea
-              rows={2}
-              aria-label="Ask about this incident"
-              maxLength={700}
-              placeholder="Ask about this incident…"
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  ask(input)
-                }
-              }}
-            />
-            {busy ? (
-              <button type="button" aria-label="Stop generation" onClick={() => cancel.current?.abort()}>
-                <X />
-              </button>
-            ) : (
-              <button disabled={!input.trim()} aria-label="Send question">
-                <ArrowUp />
-              </button>
-            )}
-          </form>
-          <div className="modelControl">
-            {mode === 'unavailable' ? (
-              <small>Built-in model unavailable. Evidence search still works.</small>
-            ) : mode === 'active' ? (
-              <small>
-                <Check /> Local language model enabled
-              </small>
-            ) : mode === 'available' || mode === 'downloadable' || mode === 'downloading' ? (
-              <button type="button" className="plain" onClick={() => enable(false)}>
-                <Sparkles />
-                {mode === 'available' ? 'Enable on-device AI' : 'Download browser AI model (large)'}
-              </button>
-            ) : (
-              <small>
-                {mode === 'failed'
-                  ? 'Model unavailable on this device. Evidence search is still active.'
-                  : mode === 'checking'
-                    ? 'Checking browser support…'
-                    : mode}
-              </small>
-            )}
-            {['failed', 'available', 'unavailable', 'downloadable', 'downloading'].includes(mode) && (
-              <button className="plain portable" type="button" onClick={() => enable(true)}>
-                Load Qwen locally · 491 MB
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-      <aside className="evidencePane">
-        <h3>
-          <Activity /> Evidence <small>{records.length}</small>
-        </h3>
-        {links.length > 0 && (
-          <div className="traceLinks">
-            {links.map(([caller, target]) => (
-              <div key={caller + target}>
-                {caller}
-                <ArrowRight />
-                {target}
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="recordList">
-          {records.map((e) => (
-            <div
-              key={e.ref}
-              tabIndex={-1}
-              ref={(node) => {
-                if (node) evidence.current.set(e.ref, node)
-                else evidence.current.delete(e.ref)
-              }}
-              className={'evidenceRow ' + (highlight === e.ref ? 'chosen' : '')}
-            >
-              <b>{e.ref}</b>
-              <div>
-                <strong>{e.kind === 'history' ? 'Previous fix' : e.service}</strong>
-                <p>{e.text}</p>
-                {e.source === 'github' && e.run && /^[\w.-]+\/[\w.-]+$/.test(e.service) && (
-                  <a
-                    href={'https://github.com/' + e.service + '/actions/runs/' + e.run}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open workflow ↗
-                  </a>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-        <Button type="button" variant="outline" onClick={() => exportReport(item)}>
-          <Download />
-          Export postmortem
+          <Button type="button" variant="outline" onClick={() => exportReport(item)}>
+            <Download />
+            Export postmortem
+          </Button>
+        </aside>
+      </div>
+      {!repair ? (
+        <Button variant="outline" onClick={() => setRepair(true)}>
+          Prepare a repair
         </Button>
-      </aside>
-    </div>
+      ) : (
+        <Suspense fallback={<p>Opening editor…</p>}>
+          <Repair item={item} model={model} active={mode === 'active'} busy={busy} setBusy={setBusy} />
+        </Suspense>
+      )}
+    </>
   )
 }
 

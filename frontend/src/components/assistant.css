@@ -443,3 +443,5 @@ html.night {
 .night header {
   border-bottom: 1px solid var(--line);
 }
+.repairs label:not(.opsOption){display:grid;gap:7px;margin:14px 0;font-weight:550}
+.repairs pre{overflow-wrap:anywhere;white-space:pre-wrap}

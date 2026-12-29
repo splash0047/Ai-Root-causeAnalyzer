@@ -8,16 +8,20 @@ Open **Operations** with the workspace key. Select **Run verification** to exerc
 
 For a new installation, follow the [local setup](guide.md). Set a random server-side `RCA_API_KEY` of at least 32 characters, the frontend origin in `CORS_ORIGINS`, the frontend URL including its trailing slash in `RCA_SITE_URL`, and the public backend origin in `RCA_PUBLIC_URL`. Build the frontend with `VITE_API_BASE_URL` pointing at that origin. Keep private keys out of browser builds and source control.
 
-This is a single operator workspace. Anyone with the workspace key can manage all incidents and integrations. GitHub sign-in authorizes repository discovery inside that workspace. Deploy separate instances for independent tenants.
+### Invite teammates
+
+Keep the workspace key with the owner. Register a GitHub App, then open **Settings → Team access** and grant a GitHub username the viewer or responder role. Invited users select **Sign in with GitHub** on the workspace sign-in screen. The server binds access to the numeric GitHub identity. Sessions expire after eight hours and removing a member revokes their sessions.
+
+Viewers can inspect incidents and activity and run the temporary verification exercise. Responders can also update incidents. The owner manages integrations, runbooks, access, delivery and backups. All members can see shared incident information. Deploy separate instances for independent tenants.
 
 ## Connect GitHub
 
 1. Open **Integrations → Register GitHub App**. Allow the popup and review the private app manifest on GitHub. The manifest requests read access to Actions, metadata, deployments and contents. Registration needs a GitHub account with permission to create the app.
 2. Choose **Select repositories**. Grant access to the repositories you intend to watch. Choose **Sign in with GitHub** to check access. The picker reads the first 100 installations and up to 100 repositories per installation.
-3. Inspect the webhook delivery for a completed failed or timed-out job. A signed job event queues an investigation. The worker fetches up to about 8 MiB of the job log with a short-lived installation credential and examines the failed step. After repeated retrieval failures the result can be inconclusive. Successful deployment statuses can supply release context when environment and service match.
+3. Inspect the webhook delivery for a completed failed or timed-out job. A signed job event queues an investigation. The worker fetches up to about 8 MiB of the job log with a short-lived installation credential and examines the failed step. If log retrieval exhausts retries, check the failed job in Settings and retry after correcting access. Successful deployment statuses can supply release context when environment and service match.
 4. To stop delivery, remove the repository or uninstall the app on GitHub. For an existing app, set the six `GITHUB_*` variables in the server secret store. Use the exact site URL as the callback and the API origin plus `/hooks/github` as the signed webhook. Subscribe to `workflow_job` and `deployment_status`.
 
-This path processes raw job logs temporarily on your backend. For repositories that must keep logs inside GitHub, use the [Actions runner workflow](guide.md#continuous-github-monitoring) instead. **Compare with last pass** in the GitHub Actions view looks for an earlier success on the same workflow, branch and repository among 50 successes. It summarizes up to 30 changed files. Private comparisons also need Contents read. Changes are leads for investigation.
+This path processes raw job logs temporarily on your backend. For repositories that must keep logs inside GitHub, use the [Actions runner workflow](guide.md#continuous-github-monitoring) instead. **Compare with last pass** in the GitHub Actions view looks for an earlier success on the same workflow, branch and repository among 50 successes. It lists up to ten commit subjects from the comparison response and summarizes up to 30 changed files. Private comparisons also need Contents read. Changes are leads for investigation.
 
 ## Forward app events
 
@@ -35,7 +39,7 @@ curl --fail-with-body "$RCA_API/hooks/events" \
 
 Send a second event with a fresh delivery ID, the same service, environment and key, and `"kind":"recovery"` only after recovery. A stale recovery cannot close a newer failure. Supply `at` as an ISO timestamp or Unix seconds, milliseconds or nanoseconds. Omitted timestamps use receipt time. Omitted environments default to production. The default event kind is error. Send failures only through the custom endpoint. Use a stable incident key and a unique delivery ID per occurrence.
 
-Each JSON request accepts up to 2 MiB and 250 signals. Custom batches use `{"events":[...]}`. Without an idempotency key, identical bodies are deduplicated, so include an event timestamp. Use short identifiers made of letters, digits, underscores, hyphens, dots, slashes, @ and colons. Redact data before forwarding. The backend stores identifiers, timings and classified findings. Operator notes and exported reports can carry sensitive context.
+Each JSON request accepts up to 2 MiB. OTLP logs, traces and metrics allow 2,048 signals per request. Other receivers allow 250. Custom batches use `{"events":[...]}`. Without an idempotency key, identical bodies are deduplicated, so include an event timestamp. Use short identifiers made of letters, digits, underscores, hyphens, dots, slashes, @ and colons. Redact data before forwarding. The backend stores identifiers, timings and classified findings. Operator notes and exported reports can carry sensitive context.
 
 ## Supported inputs
 
@@ -60,11 +64,26 @@ The queue refreshes every 30 seconds while visible and lists up to 100 recent in
 
 Rootcause groups by service, environment and an explicit key or inferred category. The timeline considers up to 100 recent linked observations, an earlier failure on the same trace within five minutes and a release in the previous hour. A correlation needs independent confirmation. Compare with a healthy request, assign an owner, document the change and verify recovery. Up to three previous verified resolutions with notes are shown for a repeat failure.
 
+**Activity** filters recent events and deployments. Select a trace to narrow the timeline. Rising metric projections use a short trend of at least five readings. Treat the projection as a reason to check capacity. Three consecutive healthy readings below 90% of the configured trigger threshold clear an active metric alert.
+
+**Knowledge** lets the owner add a runbook for an exact service name. Check verified fixes and the linked evidence when asking the assistant about a repeat failure. An integration check tests local configuration. Confirm end-to-end delivery with a real provider event.
+
+When editing through the API, send the current incident `revision` with the complete owner, state, resolution and verification fields. On HTTP 409, reload the latest incident and reconcile edits before retrying.
+
 **Export plan** prepares a Markdown investigation and pull request checklist. A human reviews the change, runs the regression test and approves deployment. No repository changes are made by this feature. Set `OPENAI_API_KEY` only if optional explanations are desired. The **Explain these signals** button sends fixed categories and evidence labels on demand. The ranking itself is deterministic and works offline.
+
+## Review a repair
+
+1. Open **Ask Rootcause → Prepare a repair**. Enter a repository-relative path and the complete original file with secrets removed. The editor accepts up to 6,000 characters. Use at most 2,200 characters to request a model suggestion.
+2. Type a replacement or enable the on-device model and choose **Suggest change**. Add a regression test manually or select **Generate test**. Check the full diff and confirm your review to download. JavaScript and JSON syntax checks cannot verify the proposed behavior. The editor never runs the code.
+3. Inspect the patch locally, check it with `git apply --check rootcause.patch`, and apply only the intended changes in an isolated checkout. Reproduce the failure, verify the fix and run the full suite. Push the reviewed commit to a branch named `repair/...` in the same repository.
+4. Wait for the **CI Pipeline** push run to succeed. Under **Actions → Open reviewed repair draft**, run from the default branch, enter the repair branch and its full 40-character commit SHA, and confirm approval. The workflow checks the branch tip and CI result before requesting a draft PR. Recheck the PR head before merging. No automatic merge or deployment is performed by this workflow.
+
+The repository must allow GitHub Actions to create pull requests. In another repository, install [the draft workflow](../.github/workflows/review-repair.yml) and configure your own `ci.yml` to run on pushes to `repair/**`. Keep the branch under trusted control. You can also open the draft manually.
 
 ## Delivery and persistence
 
-Configure the destination on the server, then explicitly enable it under **Settings**. Check channel visibility before enabling. Messages include service, severity, category and an authenticated incident link. Jira and GitHub Issues create new records for eligible transitions.
+Configure the destination on the server, then explicitly enable it under **Settings**. Check channel visibility before enabling. Messages include service, severity, category and an authenticated incident link. Jira and GitHub Issues create a ticket on the first eligible transition. Later eligible transitions add comments to the linked ticket.
 
 | Channel | Server variables |
 | --- | --- |
@@ -73,7 +92,11 @@ Configure the destination on the server, then explicitly enable it under **Setti
 | GitHub Issues | `RCA_ISSUE_REPO` as owner/repository and a separate `RCA_ISSUE_TOKEN` with issue write access |
 | Jira | `JIRA_BASE_URL`, `JIRA_PROJECT`, `JIRA_USER` and `JIRA_TOKEN`. The project must accept Task issues |
 
+For read-only Slack queries, point a slash command at `POST /hooks/slack/commands`. Set `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` and a comma-separated allowlist of `SLACK_USER_IDS` without spaces. Use `/rootcause open` for up to five recent open incidents or `/rootcause <incident-id>` for one diagnosis. Access to the web workspace is separate.
+
 The default filter is critical only, with a 30-minute cooldown per incident fingerprint, state and destination. The SQL queue uses a single in-process worker and up to four attempts. Retried delivery can duplicate outbound messages. Inspect exhausted jobs in Settings and verify provider configuration.
+
+On the free hosted instance, the owner can use **Settings → Download encrypted backup** before a rebuild. The archive covers incidents, notes, events and recovery timestamps up to an encrypted size of 2 MB. Keep a separate copy of runbooks and configuration. Integrations, accounts, pending deliveries, runbooks and model lab data are excluded. Restore requires the same vault key and an empty incident store without pending deliveries. A sleeping host cannot continuously process events.
 
 For real workloads use an always-on backend, a backed-up PostgreSQL `DATABASE_URL` and a stable independent `RCA_VAULT_KEY` of at least 32 characters. Without it the workspace key protects stored credentials. Changing the encryption key requires reconnecting providers. Local SQLite data can disappear on a host rebuild. Run one application process, limit ingress at the edge and establish a retention policy before ingesting production telemetry. There is no automatic data expiry or multi-tenant isolation.
 
