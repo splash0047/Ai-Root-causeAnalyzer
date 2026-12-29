@@ -10,9 +10,9 @@ pinned: false
 
 # Rootcause
 
-**Investigate a drop in model accuracy, a failed GitHub Actions build or an application exception.** Rootcause brings the relevant evidence into one browser workspace so an engineer can decide what to check next.
+**Find where a failure started and verify recovery.** Rootcause links errors across services, checks recent deployments and ranks explanations with evidence. Its public tools also investigate GitHub Actions failures and model accuracy regressions.
 
-[**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
+[**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Incident workspace](https://splash0047.github.io/Ai-Root-causeAnalyzer/#incidents) · [Connect services](docs/operations.md) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
 
 ## Try it in a minute
 
@@ -20,10 +20,20 @@ Open **Investigate → Datasets → Checkout fraud**. In this synthetic example,
 
 ![Rootcause report showing the accuracy drop and a 32 percentage point increase in mobile errors](docs/screenshots/report.png)
 
+## From alert to verified recovery
+
+A checkout request times out. The same trace shows a storage error four seconds earlier. Rootcause surfaces that earlier failure alongside the release and the timeout, so an engineer can check database saturation before changing a client deadline.
+
+![Operations showing ranked evidence for a controlled checkout failure](docs/screenshots/incident.png)
+
+This screenshot shows **Run verification** in a production build with a disposable test database. The exercise rolls back its events. [Operations](docs/operations.md) requires the workspace key. Public investigation tools work without it.
+
 ## What you can investigate
 
 | Starting point | How to use it | Evidence you get |
 | --- | --- | --- |
+| Production incidents | Forward signed GitHub App or Sentry events, OTLP JSON, grouped alerts or deployment events | Linked timeline, ranked hypotheses, repeated symptoms and previous verified fixes |
+| Incident response | Assign an owner, review evidence, export a repair checklist and verify recovery | Resolution history, 30-day mean recovery time and optional notifications or tickets |
 | Continuous monitoring | Connect a public or private GitHub repository and install the workflow once | Automatic failure analysis, a likely cause, log location and next check, even with the browser closed |
 | GitHub Actions | Open a run or job URL in the inspector | Failed jobs, first failing steps, available error annotations and links to GitHub |
 | Application logs | Paste a sanitized Python, Node.js or Java trace | A likely exception, line number, nearby stack frame and a suggested next check |
@@ -40,6 +50,8 @@ Open **GitHub Actions → Use this project → Connect repository** in the [live
 For your own repository, select **Private repository** if needed and use a fine-grained token scoped to that repository with **Actions read**. Choose the workflows to monitor and commit the generated file once. The dashboard token stays in browser memory and goes only to GitHub. Each diagnosis runs on a GitHub runner with its own short-lived read-only credential.
 
 The [analyzer](monitor/analyze.mjs) inspects failed job logs, publishes a GitHub run summary and retains a structured report for up to 14 days. The dashboard links to the original job and the investigation. Raw log lines stay on GitHub. [Setup, limits and troubleshooting](docs/guide.md#continuous-github-monitoring)
+
+The monitor distinguishes an installed workflow from a verified report and flags missing recent coverage. **Compare with last pass** highlights source, configuration and dependency changes. Private comparisons require Contents read. The separate [GitHub App](docs/operations.md#connect-github) can send signed events directly to the backend for centralized triage.
 
 ## Inside the app
 
@@ -70,6 +82,24 @@ These screenshots were captured in Chromium from the production build. Select a 
 
 ## Architecture
 
+### Incident response
+
+```mermaid
+flowchart TD
+    Providers["GitHub App and Sentry"] --> Signed["Validate signatures"]
+    Senders["Telemetry and release senders"] --> Tokens["Check source tokens"]
+    Signed --> Normalize["Classify and deduplicate"]
+    Tokens --> Normalize
+    Normalize --> Store["SQL incident and event store"]
+    Store --> Evidence["Trace and release correlation"]
+    Evidence --> Workspace["Authenticated Operations UI"]
+    Workspace -->|Verify recovery| Store
+    Store --> Queue["Delivery queue"]
+    Queue --> Channels["Opt-in alerts and tickets"]
+```
+
+### Browser investigation and model lab
+
 ```mermaid
 flowchart TD
     Files["Files or pasted cells"] --> Worker
@@ -96,7 +126,19 @@ flowchart TD
 - **Data handling** keeps imported datasets and pasted logs out of the model lab. Public connectors call the selected service directly. Saved reports can include sensitive category names and group statistics. Review them before sharing.
 - **Deployment** uses GitHub Actions for tests, a Docker Compose smoke check, Pages deployment and backend synchronization. The [health endpoint](https://splash0047-rca-backend.hf.space/health) reports model readiness.
 
-## Reproducible regression check
+## Evaluation
+
+| Controlled incident check | Result |
+| --- | --- |
+| Expected cause ranked first | 13 of 16 |
+| Expected cause in the first three | 14 of 16 |
+| Inconclusive due to missing context | 2 of 16 |
+| False alerts on healthy control events | 0 of 6 |
+| Replayed deliveries ignored | 3 of 3 |
+
+Run [the evaluation](backend/scripts/evaluate_incidents.py) with `python backend/scripts/evaluate_incidents.py`. CI checks the fixture results and verified recovery. These small, synthetic cases measure regressions in the implementation. Production accuracy needs independently labeled incidents.
+
+### Model regression check
 
 The [Wine regression test](backend/scripts/check_csv_regression.py) trains a classifier on 78 records and scores the same 100 held-out rows twice. Multiplying one input, alcohol, by 100 drops accuracy from **95% to 33%**. Rootcause flags only that field and identifies the 100× scaling factor. Reversing the scale reduces the distribution distance from **1.0 to 0.0**.
 

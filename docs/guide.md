@@ -18,6 +18,10 @@ Use **Paste data or connect API** under either dataset. Sources can differ betwe
 ]
 ```
 
+## Incident response
+
+See the [Operations handbook](operations.md) for GitHub App installation, telemetry and release events, service health, incident review and notification setup. Operations requires an authenticated backend. The public investigation tools run independently.
+
 ## Continuous GitHub monitoring
 
 1. Go to **Investigate → GitHub Actions**. Enter a GitHub.com repository as `owner/repo`. For private access select **Private repository** and create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with a short expiry, only the target repository and **Actions → Read-only**. Organization approval may be required. Enter it only in the app’s password field. Never commit a personal token.
@@ -59,7 +63,7 @@ mobile,41.50,234,decline,accept
 - **CSV format.** Use comma-separated UTF-8, one unique header per column and consistent row widths. Each file supports 10 MiB, 50,000 rows, 100 columns and one million cells, with up to 1,024 characters per cell. Trimmed empty strings count as missing. Other strings such as NA are literal values.
 - **Classes.** Use case-sensitive class names or integer IDs in both windows. Convert probabilities to classes with the same threshold before export. Rows with either value missing are excluded from accuracy. Check coverage before interpreting a change.
 - **Privacy.** The browser retains inputs in worker memory until cleared or reloaded. Saving a report explicitly writes aggregates, file and column names, group values and numeric boundaries to local storage on this origin. Exports may include sensitive categories. Remove IDs and sensitive columns before use. Delete saved reports in Reports. Local storage is shared with other scripts on the same origin and has a browser-specific quota.
-- **Deployment.** Serve the contents of `frontend/dist` after `npm run build`. The browser workspace needs no database or API. A static build shows Model lab only if you supply a public `VITE_API_BASE_URL` at build time. Set the matching GitHub Actions secret to enable it on Pages. Never put an API key in a Vite variable.
+- **Deployment.** Serve the contents of `frontend/dist` after `npm run build`. The browser workspace needs no database or API. A static build shows Operations and Model lab only if you supply a public `VITE_API_BASE_URL` at build time. Set the matching GitHub Actions secret to enable it on Pages. Never put an API key in a Vite variable.
 
 ## Run on a schedule or in CI
 
@@ -92,7 +96,7 @@ Distribution checks exclude blanks and require 30 observed values on each side. 
 
 For shifted numeric fields, the engine checks factors of 10, 100 and 1,000 in both directions. A hint requires three quartile ratios within 5% of the factor, a residual KS distance below 0.20 and a reduction of at least 0.15. The engine leaves the source untouched. Recheck the upstream transformation before deploying a fix.
 
-These thresholds are screening heuristics. Sampling noise, repeated comparisons, seasonality, class imbalance and incomplete labels can distort results. Confirm hypotheses independently. There is no calibrated probability of causation or continuous monitoring service.
+These thresholds are screening heuristics. Sampling noise, repeated comparisons, seasonality, class imbalance and incomplete labels can distort results. Confirm hypotheses independently. These checks have no calibrated probability of causation. Use the [event receivers](operations.md#supported-inputs) for ongoing service monitoring.
 
 ### Reproduce a unit error
 
