@@ -90,12 +90,7 @@ def drain_one():
         try:
             if task.kind == "github":
                 data = task.data
-                try:
-                    text, step = job_evidence(db, data)
-                except Exception:
-                    if task.attempts < 4:
-                        raise
-                    text, step = "", None
+                text, step = job_evidence(db, data)
                 record(
                     db,
                     "github",
@@ -103,6 +98,7 @@ def drain_one():
                         dict(
                             service=data["repo"],
                             job=data["job"],
+                            environment="ci",
                             run=data.get("run"),
                             release=data["sha"],
                             step=step,
@@ -120,7 +116,9 @@ def drain_one():
             db.commit()
         except Exception:
             db.rollback()
-            task.due = time.time() + 15 * 2**task.attempts
+            task.due = time.time() + (
+                0 if task.attempts >= 4 else 15 * 2**task.attempts
+            )
             db.commit()
         return True
 

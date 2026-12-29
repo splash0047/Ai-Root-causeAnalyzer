@@ -249,7 +249,7 @@ export function Integrations({ data, api, perform, reload }) {
           ) : (
             <p>
               Send the token in the Authorization header as a Bearer credential. Each request accepts up
-              to 2 MiB and 250 signals.
+              to 2 MiB and {['logs', 'metrics', 'traces'].includes(selected) ? 2048 : 250} signals.
             </p>
           )}
           {credential ? (
@@ -308,6 +308,22 @@ export function Notifications({ api, data, perform, reload }) {
   return (
     <div className="opsBlock">
       <h2>Delivery settings</h2>
+      {data.dead?.map((job) => (
+        <div key={job.id} className="opsRow">
+          <span>Failed {job.kind} job</span>
+          <Button
+            variant="outline"
+            onClick={() =>
+              perform(async () => {
+                await api('/tasks/' + job.id + '/retry', {})
+                await reload()
+              })
+            }
+          >
+            Retry job
+          </Button>
+        </div>
+      ))}
       <p>
         Choose destinations for new incidents, severity changes and recoveries. Saving enables real
         delivery. Configure missing destinations in the backend secret store.

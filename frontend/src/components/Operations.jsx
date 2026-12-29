@@ -187,7 +187,7 @@ export default function Operations({ active, investigate }) {
   }
   function save(edit) {
     perform(async () => {
-      setDetail(await api('/incidents/' + detail.id, edit))
+      setDetail(await api('/incidents/' + detail.id, { ...edit, revision: detail.revision }))
       await reload()
       toast.success('Incident saved')
     })
@@ -250,7 +250,16 @@ export default function Operations({ active, investigate }) {
     <div className="operations" aria-busy={busy}>
       <div className="opsRow">
         <h1>Operations</h1>
-        <Button variant="outline" disabled={busy} onClick={() => perform(reload)}>
+        <Button
+          variant="outline"
+          disabled={busy}
+          onClick={() =>
+            perform(async () => {
+              await reload()
+              if (detail && !detail.preview) setDetail(await api('/incidents/' + detail.id))
+            })
+          }
+        >
           <RefreshCw />
           Refresh
         </Button>
@@ -277,18 +286,31 @@ export default function Operations({ active, investigate }) {
       {error && <p role="alert">{error}</p>}
       {tab === 'Incidents' &&
         (detail ? (
-          <Incident
-            key={detail.id}
-            item={detail}
-            back={() => {
-              setDetail(null)
-              window.history.replaceState({}, '', '#incidents')
-            }}
-            save={save}
-            perform={perform}
-            preview={detail.preview}
-            explain={data.explanation_enabled && (() => api('/incidents/' + detail.id + '/explain', {}))}
-          />
+          <>
+            {!detail.preview &&
+              data.incidents.some(
+                (x) =>
+                  x.id === detail.id && (x.revision !== detail.revision || x.count !== detail.count),
+              ) && (
+                <p role="alert">
+                  New incident activity. Refresh to load the latest evidence before editing.
+                </p>
+              )}
+            <Incident
+              key={detail.id + detail.revision}
+              item={detail}
+              back={() => {
+                setDetail(null)
+                window.history.replaceState({}, '', '#incidents')
+              }}
+              save={save}
+              perform={perform}
+              preview={detail.preview}
+              explain={
+                data.explanation_enabled && (() => api('/incidents/' + detail.id + '/explain', {}))
+              }
+            />
+          </>
         ) : (
           <Overview data={data} open={open} setTab={setTab} verify={verify} />
         ))}

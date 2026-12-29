@@ -66,12 +66,24 @@ export default function Incident({ item, back, save, perform, preview, explain }
         {explain && !preview && item.hypotheses[0].code !== 'unknown' && (
           <details>
             <summary>Optional AI explanation</summary>
-            <p>Send only the category names and evidence labels to OpenAI. Check the answer against the timeline.</p>
-            {summary ? <p>{summary}</p> : (
-              <Button variant="outline" onClick={() => perform(async () => {
-                const result = await explain()
-                setSummary(result.explanation)
-              })}>Explain these signals</Button>
+            <p>
+              Send only the category names and evidence labels to OpenAI. Check the answer against the
+              timeline.
+            </p>
+            {summary ? (
+              <p>{summary}</p>
+            ) : (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  perform(async () => {
+                    const result = await explain()
+                    setSummary(result.explanation)
+                  })
+                }
+              >
+                Explain these signals
+              </Button>
             )}
           </details>
         )}
@@ -84,6 +96,11 @@ export default function Incident({ item, back, save, perform, preview, explain }
             <li key={i} className={e.kind}>
               <time>{new Date(e.at * 1000).toLocaleString()}</time>
               <strong>{e.service}</strong> · {e.signal || e.kind} {e.component && ' · ' + e.component}
+              {e.change && (
+                <p>
+                  {e.change.state} · {e.change.owner || 'Unassigned'} · {e.change.resolution}
+                </p>
+              )}
               <small>
                 {[e.source, e.release, e.step && 'Step ' + e.step, e.metric && e.metric + ' ' + e.value]
                   .filter(Boolean)
@@ -91,7 +108,12 @@ export default function Incident({ item, back, save, perform, preview, explain }
               </small>
               {e.job && e.source === 'github' && (
                 <a
-                  href={'https://github.com/' + e.service + '/actions' + (e.run ? '/runs/' + e.run + '/job/' + e.job : '')}
+                  href={
+                    'https://github.com/' +
+                    e.service +
+                    '/actions' +
+                    (e.run ? '/runs/' + e.run + '/job/' + e.job : '')
+                  }
                   target="_blank"
                   rel="noreferrer"
                 >
