@@ -162,3 +162,47 @@ test('coverage loss requires review, sparse labels cannot imply stability', () =
   assert.equal(compare(build(30), build(30), options).status, 'Limited')
   assert.equal(compare(build(1000), build(1000), options).status, 'Stable')
 })
+
+import { changes, coverage } from '../src/analysis/monitor.js'
+import { responsePlan } from '../src/analysis/response.js'
+
+test('a configured monitor needs a report and later gaps degrade it', () => {
+  const runs = [{ conclusion: 'success', created_at: '2026-05-01' }]
+  const failed = { workflow: 'test', date: '2026-05-05' }
+  assert.equal(coverage('active', runs, [], '').health, 'Awaiting evidence')
+  assert.equal(coverage('active', runs, [failed], '').health, 'Degraded')
+  assert.equal(coverage('active', runs, [{ ...failed, report: {} }], '').health, 'Healthy')
+  assert.equal(coverage('disabled_manually', runs, [], '').health, 'Disabled')
+})
+
+test('change review compares a prior passing run on the same branch and repo only', async (t) => {
+  const run = { head_branch: 'fix/memory', head_repository: { id: 1 }, workflow_id: 11, created_at: '2026-05-03', head_sha: 'broken' }
+  const previous = { ...run, head_sha: 'healthy', created_at: '2026-05-01' }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/actions/runs/9')) return Response.json(run)
+    if (url.includes('branch=fix%2Fmemory')) return Response.json({ workflow_runs: [
+      { ...previous, head_repository: { id: 2 }, head_sha: 'foreign' },
+      { ...previous, head_branch: 'main', head_sha: 'unrelated' },
+      previous,
+    ] })
+    assert.equal(url, 'https://api.github.com/repos/team/project/compare/healthy...broken')
+    return Response.json({ total_commits: 4, files: [{ filename: 'package.json', changes: 2, patch: '+ "react": "^19.0.0"\n+ unrelated' }] })
+  })
+  const result = await changes('team/project', 9)
+  assert.equal(result.count, 4)
+  assert.equal(result.files[0].kind, 'Dependency')
+  assert.equal(result.files[0].dependencyChanges.length, 1)
+  assert.equal(result.files[0].patch, undefined)
+})
+
+test('response draft contains a verification plan and rollback guidance', () => {
+  const text = responsePlan({
+    service: 'api', title: 'Memory exhausted',
+    hypotheses: [{ title: 'Memory exhausted', reason: 'High usage', check: 'Check peak usage' }],
+    history: [{ resolution: 'Reduced concurrency' }],
+    timeline: [{ kind: 'deploy', release: 'abc' }],
+  })
+  assert.match(text, /Reduced concurrency/)
+  assert.match(text, /healthy control/)
+  assert.match(text, /Compare release abc/)
+})

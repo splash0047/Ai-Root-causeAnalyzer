@@ -103,6 +103,7 @@ def drain_one():
                         dict(
                             service=data["repo"],
                             job=data["job"],
+                            run=data.get("run"),
                             release=data["sha"],
                             step=step,
                             message=text,

@@ -25,6 +25,10 @@ class RequestGuard:
             and scope["path"].startswith(("/hooks/", "/v1/"))
             and scope["path"].count("/") == 2
         )
+        if scope["path"].startswith("/ops/") and not settings.API_KEY:
+            return await JSONResponse(
+                {"detail": "Set RCA_API_KEY to enable Operations."}, 503
+            )(scope, receive, send)
         if settings.API_KEY and not hook:
             auth = Headers(scope=scope).get("authorization", "")
             if not compare_digest(auth.encode(), f"Bearer {settings.API_KEY}".encode()):

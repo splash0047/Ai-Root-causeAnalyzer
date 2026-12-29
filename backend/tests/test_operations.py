@@ -352,3 +352,30 @@ def test_verification_is_isolated(admin):
     assert result["duplicates"] == 3 and len(result["timeline"]) == 3
     assert result["hypotheses"][0]["strength"] == "Same trace"
     assert admin.get("/ops/overview").json()["incidents"] == []
+
+
+def test_operations_requires_workspace_key(monkeypatch):
+    monkeypatch.setattr(settings, "API_KEY", "")
+    assert TestClient(app).get("/ops/overview").status_code == 503
+
+
+def test_private_fields_never_enter_explanation(admin, monkeypatch):
+    headers = credential(admin, "events")
+    event = {
+        "service": "private-service",
+        "component": "private-file",
+        "message": "OOMKilled private-text",
+    }
+    ident = admin.post("/hooks/events", headers=headers, json=event).json()[
+        "incidents"
+    ][0]
+    path = f"/ops/incidents/{ident}/explain"
+    assert admin.post(path).status_code == 503
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", "test")
+    seen = []
+    monkeypatch.setattr(
+        "app.ops.routes.explain_categories",
+        lambda categories: seen.extend(categories) or "Check memory",
+    )
+    assert admin.post(path).json() == {"explanation": "Check memory"}
+    assert seen == [("Memory exhausted", "Single symptom")]

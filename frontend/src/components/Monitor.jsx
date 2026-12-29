@@ -10,7 +10,7 @@ import {
 } from 'lucide-react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
-import { readRepository, workflowFor, monitorPath } from '../analysis/monitor'
+import { readRepository, changes, workflowFor, monitorPath } from '../analysis/monitor'
 import template from '../analysis/rootcause.yml?raw'
 
 function Setup({ data, github }) {
@@ -85,6 +85,25 @@ function Setup({ data, github }) {
               </a>
             </Button>
           </div>
+          {selected.length > 0 && selected.every((name) => !name.includes('${{')) && (
+            <p>
+              <a
+                target="_blank"
+                rel="noreferrer"
+                href={
+                  github +
+                  '/new/' +
+                  encodeURIComponent(data.branch) +
+                  '?filename=' +
+                  encodeURIComponent(monitorPath) +
+                  '&value=' +
+                  encodeURIComponent(workflowFor(template, selected))
+                }
+              >
+                Open prefilled file in GitHub ↗
+              </a>
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
         </>
       ) : (
@@ -94,7 +113,57 @@ function Setup({ data, github }) {
   )
 }
 
-function Feed({ data }) {
+function Changes({ repo, id, token }) {
+  const [result, setResult] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const ref = useRef()
+  useEffect(() => () => ref.current?.abort(), [])
+  async function compare() {
+    setBusy(true)
+    setError('')
+    ref.current = new AbortController()
+    try {
+      setResult(await changes(repo, id, token, ref.current.signal))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="changeReview">
+      {!result ? (
+        <Button size="sm" variant="outline" disabled={busy} onClick={compare}>
+          {busy ? 'Checking…' : 'Compare with last pass'}
+        </Button>
+      ) : (
+        <details open>
+          <summary>
+            {result.same
+              ? 'Same commit as last pass. Check environment or flaky tests.'
+              : result.count + ' commits since last pass'}
+          </summary>
+          {result.files.map((f) => (
+            <div className="changedFile" key={f.path}>
+              <strong>{f.kind}</strong> · {f.path} · {f.delta} changed lines
+              {f.kind === 'Dependency' &&
+                f.dependencyChanges.map((change, i) => <pre key={i}>{change}</pre>)}
+            </div>
+          ))}
+          {!result.same && (
+            <a href={result.link} target="_blank" rel="noreferrer">
+              Review complete diff on GitHub ↗
+            </a>
+          )}
+        </details>
+      )}
+      {error && <p role="alert">{error} Private diffs require Contents read.</p>}
+    </div>
+  )
+}
+
+function Feed({ data, token }) {
   const github = 'https://github.com/' + data.repo
   return (
     <>
@@ -106,15 +175,30 @@ function Feed({ data }) {
             Private
           </span>
         )}
-        <span className={'monitorState ' + (data.state === 'active' ? 'installed' : '')}>
+        <span className={'monitorState ' + (data.health === 'Healthy' ? 'installed' : '')}>
           <Activity />
-          {data.state === 'active'
-            ? 'Monitor enabled'
-            : data.state
-              ? 'Monitor disabled'
-              : 'Monitor not installed'}
+          {data.health}
         </span>
       </div>
+      {data.state && (
+        <div className="coverageBox">
+          <div>
+            Last monitor event{' '}
+            <b>{data.lastEvent ? new Date(data.lastEvent).toLocaleString() : 'None'}</b>
+          </div>
+          <div>
+            Last successful run{' '}
+            <b>{data.lastSuccess ? new Date(data.lastSuccess).toLocaleString() : 'None'}</b>
+          </div>
+          <div>
+            Missing recent reports <b>{data.missing}</b>
+          </div>
+          <p>
+            Workflows with a recent diagnosis · {data.verified.join(', ') || 'None yet'}. Confirm
+            coverage for other workflows in GitHub, especially after renaming them.
+          </p>
+        </div>
+      )}
       <Setup data={data} github={github} />
       {data.warning && <p role="alert">{data.warning}</p>}
       <div className="monitorRow feedTitle">
@@ -162,6 +246,7 @@ function Feed({ data }) {
                 </a>
               )}
             </div>
+            <Changes repo={data.repo} id={run.id} token={token} />
           </article>
         )
       })}
@@ -318,7 +403,7 @@ export default function Monitor({ children }) {
             <ShieldCheck /> {token ? 'Refreshes every minute' : 'Refreshes every 10 minutes'} while this
             page is visible. Disconnect clears this session.
           </p>
-          <Feed data={data} />
+          <Feed data={data} token={token.trim()} />
         </>
       )}
       {error && <p role="alert">{error}</p>}

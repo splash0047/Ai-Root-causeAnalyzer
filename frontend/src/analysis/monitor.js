@@ -84,14 +84,78 @@ export async function readRepository(input, token, signal) {
       warning = 'Reports unavailable. Review monitor runs in GitHub and check Actions read access.'
     }
   }
+  const entries = combine(incidents, runs, artifacts, metadata.default_branch)
   return {
+    ...coverage(workflow?.state, runs, entries, warning),
     repo,
     private: metadata.private,
     branch: metadata.default_branch,
     workflows,
     state: workflow?.state,
     warning,
-    incidents: combine(incidents, runs, artifacts, metadata.default_branch),
+    incidents: entries,
     checked: new Date().toLocaleTimeString(),
+  }
+}
+
+export function coverage(state, runs, incidents, warning) {
+  const success = runs.find((r) => r.conclusion === 'success')
+  const lastReport = incidents.find((i) => i.report)
+  const gaps = incidents.filter((i) => !i.report && runs.some((r) => r.created_at <= i.date))
+  return {
+    health: !state
+      ? 'Not installed'
+      : state !== 'active'
+        ? 'Disabled'
+        : warning || gaps.length
+          ? 'Degraded'
+          : !lastReport
+            ? 'Awaiting evidence'
+            : 'Healthy',
+    lastEvent: runs[0]?.updated_at,
+    lastSuccess: success?.updated_at,
+    missing: gaps.length,
+    verified: [...new Set(incidents.filter((i) => i.report).map((i) => i.workflow))],
+  }
+}
+
+// Fetch change metadata only on request. Never send diffs to the model lab.
+export async function changes(repo, id, token, signal) {
+  const get = (path) => readAPI('https://api.github.com/repos/' + repoName(repo) + path, signal, token)
+  const run = await get('/actions/runs/' + id)
+  if (!run.head_repository?.id || !run.head_branch)
+    throw Error('The source branch or repository is no longer available.')
+  const history = await get(
+    '/actions/workflows/' +
+      run.workflow_id +
+      '/runs?status=success&per_page=50&branch=' +
+      encodeURIComponent(run.head_branch),
+  )
+  const previous = history.workflow_runs.find(
+    (r) => r.created_at < run.created_at && r.head_repository?.id === run.head_repository.id && r.head_branch === run.head_branch,
+  )
+  if (!previous)
+    throw Error('No earlier passing run found for this workflow and branch in the last 50 successes.')
+  const link = 'https://github.com/' + repoName(repo) + '/compare/' + previous.head_sha + '...' + run.head_sha
+  if (previous.head_sha === run.head_sha) return { files: [], link, same: true }
+  const diff = await get('/compare/' + previous.head_sha + '...' + run.head_sha)
+  const files = diff.files ?? []
+  return {
+    link,
+    count: diff.total_commits,
+    files: files.slice(0, 30).map((f) => ({
+      path: f.filename,
+      kind: /package(-lock)?\.json|requirements|\.lock$|pyproject|pom.xml|go\.mod/i.test(f.filename)
+        ? 'Dependency'
+        : /workflow|docker|config|\.ya?ml$/i.test(f.filename)
+          ? 'Configuration'
+          : 'Source',
+      delta: f.changes,
+      dependencyChanges: (f.patch ?? '')
+        .split('\n')
+        .filter((line) => /^[+-]\s*["']?[\w@./-]+["']?\s*(?::\s*["']|[=~<>])\^?\d/.test(line))
+        .slice(0, 5)
+        .map((line) => line.slice(0, 120)),
+    })),
   }
 }
