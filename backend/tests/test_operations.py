@@ -1,0 +1,354 @@
+import json
+import hmac
+import time
+import pytest
+from fastapi.testclient import TestClient
+from app.main import app
+from app.config import settings
+from app.database import SessionLocal
+from app.ops.models import Incident, Event, Task, Setting
+from app.ops import github, tasks
+from app.ops.signals import normalize, envelope
+
+
+@pytest.fixture
+def admin(monkeypatch):
+    monkeypatch.setattr(
+        settings, "API_KEY", "fixture-only-not-a-secret-long-enough-to-test"
+    )
+    for name in [
+        "GITHUB_APP_ID",
+        "SENTRY_CLIENT_SECRET",
+        "SLACK_WEBHOOK_URL",
+        "RCA_VAULT_KEY",
+    ]:
+        monkeypatch.delenv(name, raising=False)
+    with SessionLocal() as db:
+        for model in (Event, Incident, Task, Setting):
+            db.query(model).delete()
+        db.commit()
+    return TestClient(app, headers={"authorization": "Bearer " + settings.API_KEY})
+
+
+def credential(client, source):
+    r = client.post("/ops/integrations/" + source + "/rotate")
+    assert r.status_code == 200, r.text
+    assert "no-store" in r.headers["cache-control"]
+    return {"authorization": "Bearer " + r.json()["token"]}
+
+
+def test_isolated_tokens_and_replay(admin):
+    public = TestClient(app)
+    assert public.get("/ops/overview").status_code == 401
+    c = credential(admin, "events")
+    body = {
+        "service": "api",
+        "message": "timeout after secret=do-not-save Connection refused",
+    }
+    assert public.post("/hooks/events", json=body).status_code == 401
+    assert public.post("/hooks/docker", json=body, headers=c).status_code == 401
+    assert public.get("/ops/overview", headers=c).status_code == 401
+    result = public.post("/hooks/events", json=body, headers=c)
+    assert result.json()["accepted"] == 1, result.text
+    assert public.post("/hooks/events", json=body, headers=c).json()["duplicates"] == 1
+    assert (
+        public.post(
+            "/hooks/events", headers=c, json={"events": [{"service": "other"}, {}]}
+        ).status_code
+        == 422
+    )
+    assert admin.get("/ops/overview").json()["open"] == 1
+    with SessionLocal() as db:
+        assert "do-not-save" not in str(db.query(Event).first().data)
+        assert c["authorization"][7:] not in db.get(Setting, "ingest-events").value
+    credential(admin, "events")
+    assert public.post("/hooks/events", json=body, headers=c).status_code == 401
+    assert (
+        public.post("/hooks/events", content=b"x" * 2100000, headers=c).status_code
+        == 413
+    )
+
+
+def test_timeline_recovery_and_prior_fix(admin):
+    headers = credential(admin, "events")
+    now = time.time()
+    rows = [
+        {"service": "cart", "at": now - 30, "kind": "deploy", "release": "v2"},
+        {
+            "service": "db",
+            "trace": "abc",
+            "at": now - 3,
+            "message": "connection pool exhausted",
+        },
+        {
+            "service": "cart",
+            "trace": "abc",
+            "at": now - 2,
+            "key": "slow",
+            "message": "timed out",
+        },
+        {"service": "cart", "at": now - 1, "key": "slow", "message": "timed out"},
+    ]
+    result = admin.post("/hooks/events", headers=headers, json={"events": rows}).json()
+    path = "/ops/incidents/" + result["incidents"][-1]
+    data = admin.get(path).json()
+    assert data["count"] == 2
+    assert data["hypotheses"][0]["strength"] == "Same trace"
+    assert data["timeline"][0]["release"] == "v2"
+    assert (
+        admin.post(path, json={"state": "resolved", "verified": True}).status_code
+        == 422
+    )
+    assert (
+        admin.post(
+            path,
+            json={
+                "state": "resolved",
+                "verified": True,
+                "resolution": "Removed leaked connections",
+            },
+        ).status_code
+        == 200
+    )
+    other = admin.post(
+        "/hooks/events",
+        headers=headers,
+        json={"service": "cart", "key": "slow", "message": "timed out"},
+    ).json()
+    detail = admin.get("/ops/incidents/" + other["incidents"][0]).json()
+    assert detail["history"][0]["resolution"] == "Removed leaked connections"
+    admin.post(
+        "/hooks/events",
+        headers=headers,
+        json={"service": "cart", "kind": "recovery", "key": "slow"},
+    )
+    assert admin.get("/ops/overview").json()["open"] == 1
+
+
+def test_otlp_sources_and_lower_severity(admin):
+    for source, prefix, field, item in [
+        (
+            "logs",
+            "Logs",
+            "logRecords",
+            {"body": {"stringValue": "ECONNREFUSED"}, "severityNumber": 17},
+        ),
+        (
+            "traces",
+            "Spans",
+            "spans",
+            {"status": {"code": 2, "message": "Permission denied"}, "traceId": "a1"},
+        ),
+        (
+            "metrics",
+            "Metrics",
+            "metrics",
+            {
+                "name": "system.cpu.utilization",
+                "gauge": {"dataPoints": [{"asDouble": 0.98}]},
+            },
+        ),
+    ]:
+        payload = {
+            "resource" + prefix: [
+                {
+                    "resource": {
+                        "attributes": [
+                            {"key": "service.name", "value": {"stringValue": "server"}}
+                        ]
+                    },
+                    "scope" + prefix: [{field: [item]}],
+                }
+            ]
+        }
+        h = credential(admin, source)
+        assert admin.post("/v1/" + source, json=payload, headers=h).json() == {}
+        if source == "logs":
+            item["severityNumber"] = 9
+            assert admin.post("/v1/logs", json=payload, headers=h).json() == {}
+    assert admin.get("/ops/overview").json()["open"] == 3
+
+
+@pytest.mark.parametrize(
+    "source,payload,expected",
+    [
+        (
+            "kubernetes",
+            {
+                "involvedObject": {"name": "api"},
+                "type": "Warning",
+                "reason": "CrashLoopBackOff",
+            },
+            "container",
+        ),
+        (
+            "docker",
+            {"Action": "oom", "Actor": {"Attributes": {"name": "api"}}},
+            "memory",
+        ),
+        (
+            "cloudwatch",
+            {
+                "detail": {
+                    "alarmName": "api",
+                    "state": {"value": "ALARM", "reason": "High CPU"},
+                }
+            },
+            "saturation",
+        ),
+        ("postgresql", {"service": "db", "message": "statement timeout"}, "query"),
+        ("mongodb", {"service": "db", "msg": "Slow operation"}, "query"),
+        (
+            "grafana",
+            {
+                "alerts": [
+                    {
+                        "labels": {"alertname": "down", "service": "x"},
+                        "annotations": {"summary": "connection refused"},
+                    }
+                ]
+            },
+            "connection",
+        ),
+        (
+            "alerts",
+            {
+                "alerts": [
+                    {
+                        "labels": {"alertname": "down", "job": "x"},
+                        "annotations": {"summary": "slow query"},
+                    }
+                ]
+            },
+            "query",
+        ),
+        (
+            "vercel",
+            {
+                "type": "deployment.ready",
+                "payload": {"project": {"name": "x"}, "deployment": {"id": "1"}},
+            },
+            "deploy",
+        ),
+        ("netlify", {"name": "test", "state": "ready", "commit_ref": "abc"}, "deploy"),
+        ("deploy", {"service": "api", "release": "v2"}, "deploy"),
+    ],
+)
+def test_normalizers(source, payload, expected):
+    event = envelope(next(normalize(source, payload)))
+    assert expected in [event["kind"], *event["codes"]]
+
+
+def test_signed_sentry_and_github(admin, monkeypatch):
+    secret = "sentry-example-long-secret"
+    admin.post("/ops/sentry", json={"secret": secret})
+    data = json.dumps(
+        {
+            "data": {
+                "issue": {
+                    "id": "42",
+                    "project": {"slug": "app"},
+                    "title": "TypeError: bad input",
+                }
+            }
+        }
+    ).encode()
+    assert admin.post("/hooks/sentry", content=data).status_code == 401
+    headers = {
+        "sentry-hook-signature": hmac.digest(secret.encode(), data, "sha256").hex()
+    }
+    assert (
+        admin.post("/hooks/sentry", headers=headers, content=data).json()["accepted"]
+        == 1
+    )
+    monkeypatch.setenv("GITHUB_APP_ID", "1")
+    monkeypatch.setenv("GITHUB_WEBHOOK_SECRET", secret)
+    data = json.dumps(
+        {
+            "action": "completed",
+            "repository": {"full_name": "team/api", "id": 3},
+            "installation": {"id": 7},
+            "workflow_job": {"id": 13, "conclusion": "failure", "head_sha": "abc123"},
+        }
+    ).encode()
+    headers = {
+        "x-github-event": "workflow_job",
+        "x-hub-signature-256": "sha256="
+        + hmac.digest(secret.encode(), data, "sha256").hex(),
+    }
+    assert (
+        admin.post("/hooks/github", content=data + b" ", headers=headers).status_code
+        == 401
+    )
+    assert admin.post("/hooks/github", content=data, headers=headers).json() == {
+        "queued": 1
+    }
+    monkeypatch.setattr(
+        tasks,
+        "job_evidence",
+        lambda *_: ("Connected successfully\nModuleNotFoundError: package", 4),
+    )
+    assert tasks.drain_one()
+    assert admin.post("/hooks/github", content=data, headers=headers).json() == {
+        "duplicates": 1
+    }
+    assert (
+        admin.get("/ops/overview").json()["incidents"][0]["title"]
+        == "Dependency unavailable"
+    )
+
+
+def test_app_registration_state_single_use(admin, monkeypatch):
+    setup = admin.post("/ops/github/start").json()
+    assert setup["manifest"]["default_permissions"]["actions"] == "read"
+    monkeypatch.setattr(
+        github,
+        "gh",
+        lambda *args, **kwargs: dict(
+            id=123,
+            slug="example",
+            pem="test",
+            webhook_secret="test",
+            client_id="id",
+            client_secret="test",
+        ),
+    )
+    response = {"state": setup["state"], "code": "one-time"}
+    assert admin.post("/ops/github/finish", json=response).json() == {"slug": "example"}
+    assert admin.post("/ops/github/finish", json=response).status_code == 400
+    assert "pem" not in admin.get("/ops/github/status").text
+
+
+def test_notifications_are_opt_in_and_coalesced(admin, monkeypatch):
+    monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://example.invalid/test")
+    auth = credential(admin, "events")
+    assert admin.get("/ops/overview").json()["policy"]["channels"] == []
+    assert (
+        admin.post("/ops/notifications", json={"channels": ["slack"]}).status_code
+        == 200
+    )
+    for at in [1, 2]:
+        admin.post(
+            "/hooks/events",
+            headers=auth,
+            json={
+                "service": "worker",
+                "message": "OOMKilled",
+                "severity": "critical",
+                "at": at,
+            },
+        )
+    called = []
+    monkeypatch.setattr(
+        tasks, "notify", lambda incident, options: called.append(options["state"])
+    )
+    assert tasks.drain_one()
+    assert called == ["opened"]
+    assert not tasks.drain_one()
+
+
+def test_verification_is_isolated(admin):
+    result = admin.post("/ops/verify", json={}).json()
+    assert result["duplicates"] == 3 and len(result["timeline"]) == 3
+    assert result["hypotheses"][0]["strength"] == "Same trace"
+    assert admin.get("/ops/overview").json()["incidents"] == []
