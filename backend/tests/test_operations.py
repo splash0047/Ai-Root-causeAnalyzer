@@ -532,7 +532,12 @@ def test_invited_access_revoke_and_restore(admin, monkeypatch):
         == 200
     )
     member.headers["Authorization"] = "Bearer " + login().json()["token"]
-    assert member.get("/ops/overview").json()["actor"]["role"] == "viewer"
+    member.head("/health", headers={"user-agent": "UptimeRobot/2.0"})
+    assert admin.get("/ops/overview").json()["uptime_probes"][-1]["method"] == "HEAD"
+    view = member.get("/ops/overview").json()
+    assert view["actor"]["role"] == "viewer"
+    assert view["uptime_probes"] == []
+    app.state.uptime_probes.clear()
     path = "/ops/incidents/" + ident
     edit_body = {
         "state": "investigating",
