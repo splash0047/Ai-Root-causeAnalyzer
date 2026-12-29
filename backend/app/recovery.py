@@ -65,7 +65,7 @@ class Snapshots:
         plain = self.cipher.decrypt(data[:12], data[12:], DOMAIN)
         return int.from_bytes(plain[:8], "big"), zlib.decompress(plain[8:])
 
-    def restore(self):
+    def restore(self, *, require_existing=False):
         # Only at startup, before the first SQLAlchemy connection.
         latest = None
         for slot in self.slots:
@@ -84,10 +84,8 @@ class Snapshots:
             if self.generation < expected:
                 raise StorageUnavailable("The latest committed snapshot is missing.")
         if latest is None:
-            if self.marker.exists():
-                raise StorageUnavailable(
-                    "Previously initialized volume has no snapshots."
-                )
+            if require_existing or self.marker.exists():
+                raise StorageUnavailable("Expected recovery volume has no snapshots.")
             return
         with tempfile.TemporaryDirectory(dir=self.path.parent) as folder:
             candidate = Path(folder) / "restore.db"

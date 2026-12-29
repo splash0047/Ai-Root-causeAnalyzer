@@ -14,6 +14,10 @@ pinned: false
 
 [**Open the live app ↗**](https://splash0047.github.io/Ai-Root-causeAnalyzer/) · [Incident workspace](https://splash0047.github.io/Ai-Root-causeAnalyzer/#incidents) · [Connect services](docs/operations.md) · [Setup and API guide](docs/guide.md) · [Engineering review](docs/engineering-review.md) · [CI runs](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/ci.yml)
 
+![Rootcause dashboard showing the checkout timeline, simulated service signals and a likely cause](docs/screenshots/incident-home.jpg)
+
+The homepage is an interactive example. Select a timeline event or change the chart window to explore simulated readings. Choose **Start investigation** to work with your own data.
+
 ## Try it in a minute
 
 1. Open [Ask Rootcause](https://splash0047.github.io/Ai-Root-causeAnalyzer/#ask) and pick **What caused this failure?** No sign-in is required for sample incidents.
@@ -104,6 +108,9 @@ flowchart TD
     Signed --> Normalize["Classify and deduplicate"]
     Tokens --> Normalize
     Normalize --> Store["SQL incident and event store"]
+    Store -->|Encrypt and verify| Bucket["Private storage bucket"]
+    Bucket -->|Restore on startup| Store
+    Watch["Scheduled GitHub check"] --> Health["Worker, storage and API readiness"]
     Store --> Evidence["Trace and release correlation"]
     Evidence --> Workspace["Authenticated Operations UI"]
     Workspace -->|Verify recovery| Store
@@ -164,7 +171,11 @@ This controlled test verifies a known injected fault. Real incidents require con
 
 ## Hosting limits
 
-The public deployment uses GitHub Pages and a free Hugging Face Space. The backend can sleep and its SQLite data can disappear on rebuild. Export an encrypted incident archive before a rebuild. A durable, always-on monitoring deployment needs persistent storage and an always-on worker. Each installation hosts one trusted workspace. [Access, recovery and provider setup](docs/operations.md)
+[Live readiness](https://splash0047-rca-backend.hf.space/health) · [Availability checks](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml) · [Recovery guide](docs/operations.md#hosted-recovery)
+
+The hosted deployment uses GitHub Pages, a free Hugging Face Space and a private storage bucket. It verifies encrypted snapshots after commits and restores the database before startup. Scheduled checks run every 30 minutes, independently of the browser. GitHub workflow failures trigger the separate repository monitor.
+
+This setup serves a single small workspace with a 64 MiB SQLite limit. A delayed schedule, cold start or provider outage can interrupt ingestion. Senders should retry deliveries with the same ID. There is no guaranteed uptime. Use backed-up PostgreSQL and an always-on worker for high-volume or time-critical monitoring.
 
 ## Run locally
 

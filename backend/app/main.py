@@ -34,6 +34,7 @@ async def lifespan(_app):
             await task
 import time
 import math
+import os
 
 from app.config import settings
 from app.database import get_db, PredictionLog, RCALog, Base, engine
@@ -680,6 +681,7 @@ def health_check():
     return {
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
+        "release": os.getenv("RCA_DEPLOY_REF", "local"),
         "storage": ("verified" if durable else "unavailable") if snapshots else
                    ("postgres" if engine.dialect.name == "postgresql" else "local"),
         "model_loaded": model is not None,

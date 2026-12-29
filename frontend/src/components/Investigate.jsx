@@ -1,3 +1,4 @@
+import IncidentPreview from './IncidentPreview'
 import DataImport from './DataImport'
 import Diagnostics from './Diagnostics'
 import { useEffect, useRef, useState, useImperativeHandle } from 'react'
@@ -177,14 +178,17 @@ export default function Investigate({ open, help, active, ask }) {
   const incomplete = Boolean(mapping.prediction) !== Boolean(mapping.label)
   return (
     <>
-      <div className="hero">
-        <div>
-          <h1>Investigate a failure</h1>
-          <p>Compare model inputs, trace a failed build or inspect an error log.</p>
-        </div>
-        <button className="tryAsk" onClick={ask}>
-          Try a sample incident <ArrowRight />
-        </button>
+      <IncidentPreview
+        ask={ask}
+        start={() => {
+          const panel = document.getElementById('investigation-tools')
+          panel.focus({ preventScroll: true })
+          panel.scrollIntoView({ block: 'start' })
+        }}
+      />
+      <div id="investigation-tools" tabIndex={-1}>
+        <h2>Investigate a failure</h2>
+        <p>Compare model inputs, trace a failed build or inspect an error log.</p>
       </div>
       <Diagnostics>
         <section className="workspace">
