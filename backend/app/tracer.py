@@ -41,6 +41,8 @@ class TracerMiddleware(BaseHTTPMiddleware):
             )
 
             # Add trace headers to response
+            if path.startswith(("/ops/", "/hooks/", "/v1/")):
+                response.headers["Cache-Control"] = "no-store"
             response.headers["X-Trace-ID"] = trace_id
             response.headers["X-Response-Time"] = f"{elapsed}ms"
             return response

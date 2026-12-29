@@ -15,6 +15,20 @@ import pandas as pd
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.guard import RequestGuard
+from app.ops.routes import router as ops_router
+from app.ops.tasks import worker
+from contextlib import asynccontextmanager, suppress
+import asyncio
+
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(worker())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 import time
 import math
 
@@ -31,11 +45,13 @@ from app.tracer import TracerMiddleware
 # ─── FastAPI App ───────────────────────────────────────────
 
 app = FastAPI(
+    lifespan=lifespan,
     title="AI Root Cause Analyzer",
     description="Advanced ML Model Monitoring & Root Cause Analysis System",
     version="1.0.0",
 )
 
+app.include_router(ops_router)
 app.add_middleware(RequestGuard)
 app.add_middleware(
     CORSMiddleware,
