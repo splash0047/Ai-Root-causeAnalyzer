@@ -3,7 +3,7 @@ AI Root Cause Analyzer - FastAPI Main Application
 Provides REST API endpoints for data ingestion, RCA execution,
 metrics monitoring, RCA history retrieval, and feedback.
 """
-from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi import FastAPI, Depends, HTTPException, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ConfigDict, BaseModel, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
@@ -673,11 +673,13 @@ def run_demo_benchmark():
 
 
 @app.get("/health")
-def health_check():
+def health_check(response: Response):
     worker_ok = tasks.heartbeat is not None and time.monotonic() - tasks.heartbeat < 120
     durable = bool(snapshots and not snapshots.failed and snapshots.last_verified
                    and time.time() - snapshots.last_verified < 300)
     ready = lab_ready() and (not snapshots or (durable and worker_ok))
+    response.headers["Cache-Control"] = "no-store"
+    response.status_code = 200 if ready else 503
     return {
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
