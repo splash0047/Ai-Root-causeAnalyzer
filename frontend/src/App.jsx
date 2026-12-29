@@ -5,6 +5,8 @@ import { BookOpen, FlaskConical, FolderClosed, ScanLine, X, Trash2, ArrowUpRight
 import Investigate from './components/Investigate'
 import Report from './components/Report'
 import Lab from './components/Lab'
+import Operations from './components/Operations'
+import { Activity } from 'lucide-react'
 
 const storageKey = 'rootcause.reports.v1'
 function loadReports() {
@@ -17,7 +19,9 @@ function loadReports() {
 }
 
 export default function App() {
-  const [page, setPage] = useState('Investigate')
+  const [page, setPage] = useState(
+    base && location.hash.startsWith('#incidents') ? 'Operations' : 'Investigate',
+  )
   const [returnPage, setReturnPage] = useState('Investigate')
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(loadReports)
@@ -55,10 +59,11 @@ export default function App() {
           <nav>
             {[
               ['Investigate', ScanLine],
+              ['Operations', Activity],
               ['Reports', FolderClosed],
               ['Model lab', FlaskConical],
             ]
-              .filter(([name]) => name !== 'Model lab' || base)
+              .filter(([name]) => !['Operations', 'Model lab'].includes(name) || base)
               .map(([name, Icon]) => (
                 <button
                   className="plain"
@@ -137,6 +142,11 @@ export default function App() {
               </div>
             ))}
           </>
+        )}
+        {base && (
+          <div hidden={page !== 'Operations'}>
+            <Operations active={page === 'Operations'} investigate={() => go('Investigate')} />
+          </div>
         )}
         {page === 'Model lab' && <Lab />}
       </main>

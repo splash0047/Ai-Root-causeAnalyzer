@@ -103,6 +103,7 @@ def github_event(db, p, headers, delivery):
                 data=dict(
                     repo=repo,
                     job=job,
+                    run=str(int(j["run_id"])) if j.get("run_id") else "",
                     repo_id=int(p["repository"]["id"]),
                     installation=int(p["installation"]["id"]),
                     sha=j["head_sha"],
@@ -254,6 +255,7 @@ def overview(db=Depends(get_db)):
             for s in sorted(SOURCES)
         ],
         "channels": channels(),
+        "explanation_enabled": bool(settings.OPENAI_API_KEY),
         "policy": json.loads(config.value)
         if config
         else Policy(channels=[]).model_dump(),
@@ -330,3 +332,44 @@ def verify(db=Depends(get_db)):
             return result
         finally:
             db.rollback()
+
+
+def explain_categories(categories):
+    # Only constants from our own rule catalog can cross the provider boundary.
+    from openai import OpenAI
+
+    with OpenAI(api_key=settings.OPENAI_API_KEY, timeout=12, max_retries=0) as client:
+        result = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "Give an on-call engineer one concise explanation and one test "
+                        "to distinguish these ranked hypotheses. Use under 100 words. "
+                        "Never assert causality, invent measurements, or give commands."
+                    ),
+                },
+                {"role": "user", "content": json.dumps(categories)},
+            ],
+            max_tokens=220,
+        )
+        return result.choices[0].message.content.strip()[:1200]
+
+
+@router.post("/ops/incidents/{ident}/explain")
+def explain(ident: str, db=Depends(get_db)):
+    if not settings.OPENAI_API_KEY:
+        raise HTTPException(503, "Optional explanations are disabled.")
+    item = detail(ident, db)
+    categories = [(h["title"], h["strength"]) for h in item["hypotheses"]]
+    if item["hypotheses"][0]["code"] == "unknown":
+        raise HTTPException(
+            422, "Collect a recognized signal before requesting an explanation."
+        )
+    try:
+        return {"explanation": explain_categories(categories)}
+    except Exception:
+        raise HTTPException(
+            502, "Explanation unavailable. Use the ranked evidence."
+        ) from None

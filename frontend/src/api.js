@@ -13,6 +13,10 @@ export async function request(path, key = '', body) {
   const response = await fetch(base + path, {
     method: body ? 'POST' : 'GET',
     headers,
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(path.startsWith('/ablation') ? 120000 : 30000),
   })

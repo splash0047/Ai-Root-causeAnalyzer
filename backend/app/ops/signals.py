@@ -39,8 +39,14 @@ RULES = [
         "Check the container memory limit, peak usage and batch concurrency.",
     ),
     (
+        "lockfile",
+        r"package.json and package-lock.json.*in sync|ERR_PNPM_OUTDATED_LOCKFILE|lockfile would have been modified",
+        "Lockfile out of sync",
+        "Regenerate the lockfile with the project package manager and verify a clean install.",
+    ),
+    (
         "dependency",
-        r"ModuleNotFoundError|cannot find module|ERR_MODULE_NOT_FOUND|no matching distribution|ImportError:",
+        r"ModuleNotFoundError|cannot find module|ERR_MODULE_NOT_FOUND|no matching distribution|ImportError:|Could not resolve dependency|npm (?:error|ERR!) code ERESOLVE",
         "Dependency unavailable",
         "Check the lockfile, dependency installation and runtime version.",
     ),
@@ -64,7 +70,7 @@ RULES = [
     ),
     (
         "access",
-        r"permission denied|access denied|unauthorized|forbidden|EACCES",
+        r"permission denied|access denied|unauthorized|forbidden|EACCES|PermissionError:|Resource not accessible by integration|fatal: Authentication failed",
         "Access denied",
         "Compare the workload identity and required permissions with the last working release.",
     ),
@@ -82,7 +88,7 @@ RULES = [
     ),
     (
         "build",
-        r"SyntaxError|compilation failed|error TS\d+|AssertionError",
+        r"SyntaxError|compilation failed|error TS\d+|AssertionError|IndentationError:|Tests failed:|build failed",
         "Build or test failure",
         "Reproduce the first failed test or compiler diagnostic in the same environment.",
     ),
@@ -218,6 +224,7 @@ def envelope(row):
         component=tag(row.get("component")),
         key=tag(row.get("key")),
         job=tag(row.get("job")),
+        run=tag(row.get("run")),
         severity="critical"
         if str(row.get("severity", "")).lower() in ("critical", "fatal", "p1", "page")
         else "high",
@@ -347,6 +354,11 @@ def normalize(source, p):
         )
         return
     if source == "docker":
+        if (
+            p.get("Action") == "die"
+            and str(p["Actor"]["Attributes"].get("exitCode")) == "0"
+        ):
+            return
         if p.get("Action") not in ("oom", "die", "kill", "restart"):
             return
         yield dict(

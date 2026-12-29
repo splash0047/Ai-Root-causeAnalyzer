@@ -110,6 +110,7 @@ def record(db, source, rows, delivery, *, commit=True):
                     incident.closed = e["at"]
                     incident.state = "resolved"
                     incident.verified = 1
+                    incident.resolution = ""
                     queue_notice(db, incident, "resolved")
                 db.add(
                     Event(
@@ -223,7 +224,7 @@ def evidence(db, incident):
     def add(code, reason, strength):
         title, advice = CODES[code]
         hypotheses.append(
-            dict(title=title, reason=reason, strength=strength, check=advice)
+            dict(code=code, title=title, reason=reason, strength=strength, check=advice)
         )
 
     if upstream:
@@ -271,6 +272,7 @@ def evidence(db, incident):
                 component=e.data["component"],
                 step=e.data["step"],
                 job=e.data["job"],
+                run=e.data.get("run", ""),
                 metric=e.data["metric"],
                 value=e.data["value"],
                 signal=CODES[e.data["codes"][0]][0] if e.data["codes"] else "",

@@ -1,0 +1,149 @@
+"""Run offline, controlled RCA cases against the real incident store and ranker."""
+
+from pathlib import Path
+import json
+import math
+import os
+import sys
+import tempfile
+import time
+
+# Each row specifies a hidden injected fault, then what the service actually reported.
+# Some faults intentionally have ambiguous or insufficient telemetry.
+FAULTS = [
+    ("pool", "QueuePool limit reached during checkout"),
+    ("query", "statement timeout while fetching orders"),
+    ("memory", "Worker terminated, OOMKilled"),
+    ("config", "Missing required environment variable API_URL"),
+    (
+        "dependency",
+        "Connection refused, retrying\nConnected successfully\nModuleNotFoundError: redis",
+    ),
+    ("dns", "TimeoutError: client\nCaused by: UnknownHostException"),
+    ("contract", "Invalid response schema on the payments API"),
+    ("disk", "write failed, ENOSPC"),
+    ("container", "CrashLoopBackOff"),
+    ("connection", "ECONNREFUSED localhost"),
+    ("access", "Resource not accessible by integration"),
+    ("lockfile", "ERR_PNPM_OUTDATED_LOCKFILE"),
+    ("query", "Too many connections\nSlow query on orders"),
+    ("memory", "Process exited with status 137"),
+    ("config", "HTTP 502"),
+]
+# No incident should be created for these provider events.
+HEALTHY = [
+    (
+        "docker",
+        {"Action": "die", "Actor": {"Attributes": {"name": "cron", "exitCode": "0"}}},
+    ),
+    ("docker", {"Action": "start"}),
+    ("kubernetes", {"type": "Normal", "reason": "Started"}),
+    ("cloudwatch", {"detail": {"state": {"value": "INSUFFICIENT_DATA"}}}),
+    ("netlify", {"state": "building"}),
+    ("vercel", {"type": "deployment.created", "payload": {}}),
+]
+
+
+def percentiles(values):
+    ordered = sorted(values)
+    return {
+        f"p{p}_ms": round(ordered[math.ceil(len(values) * p / 100) - 1] * 1000, 3)
+        for p in (50, 95)
+    }
+
+
+def evaluate(directory):
+    # Isolate the evaluation before importing the application configuration.
+    os.environ["DATABASE_URL"] = f"sqlite:///{directory}/cases.db"
+    os.environ["APP_ENV"] = "test"
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from app.database import Base, engine, SessionLocal
+    from app.ops.engine import record, evidence
+    from app.ops.models import Incident
+    from app.ops.signals import normalize
+
+    Base.metadata.create_all(engine)
+    cases, detection, diagnosis = [], [], []
+    now = time.time()
+    with SessionLocal() as db:
+        for n, (expected, observed) in enumerate(FAULTS):
+            rows = [
+                dict(service=f"fixture-{n}", message=observed, at=now - 10, key="probe")
+            ]
+            start = time.perf_counter()
+            ident = record(db, "events", rows, f"case-{n}")["incidents"][0]
+            detected = time.perf_counter()
+            detail = evidence(db, db.get(Incident, ident))
+            diagnosis.append(time.perf_counter() - detected)
+            detection.append(detected - start)
+            ranked = [x["code"] for x in detail["hypotheses"]]
+            cases.append(dict(expected=expected, ranked=ranked))
+
+        false_alerts = 0
+        for n, (source, payload) in enumerate(HEALTHY):
+            result = record(
+                db, source, list(normalize(source, payload)), f"control-{n}"
+            )
+            false_alerts += bool(result["incidents"])
+
+        # Reproduce a failure cascade, replay it, and verify key-specific recovery.
+        batch = [
+            dict(service="checkout", kind="deploy", release="v2", at=now - 90),
+            dict(
+                service="database",
+                trace="probe",
+                at=now - 35,
+                message="too many connections",
+            ),
+            dict(
+                service="checkout",
+                trace="probe",
+                key="slow",
+                at=now - 30,
+                message="timed out",
+            ),
+        ]
+        result = record(db, "events", batch, "cascade")
+        ident = result["incidents"][-1]
+        duplicate = record(db, "events", batch, "cascade")["duplicates"]
+        item = db.get(Incident, ident)
+        ranked = [h["code"] for h in evidence(db, item)["hypotheses"]]
+        cases.append(dict(expected="upstream", ranked=ranked))
+        for key in ("unrelated", "slow"):
+            recovery = dict(service="checkout", kind="recovery", key=key, at=now)
+            record(db, "events", [recovery], f"recovery-{key}")
+            assert bool(item.verified) == (key == "slow")
+        recovery_seconds = round(item.closed - item.opened)
+    engine.dispose()
+    top1 = sum(c["expected"] == c["ranked"][0] for c in cases)
+    top3 = sum(c["expected"] in c["ranked"][:3] for c in cases)
+    unknown = sum(c["ranked"][0] == "unknown" for c in cases)
+    print(
+        json.dumps(
+            {
+                "controlled_faults": len(cases),
+                "top1": top1,
+                "top3": top3,
+                "inconclusive": unknown,
+                "negative_controls": len(HEALTHY),
+                "false_alerts": false_alerts,
+                "duplicates_ignored": duplicate,
+                "simulated_recovery_seconds": recovery_seconds,
+                "local_record": percentiles(detection),
+                "local_evidence": percentiles(diagnosis),
+                "misses": [c for c in cases if c["expected"] != c["ranked"][0]],
+            },
+            indent=2,
+        )
+    )
+    assert top1 >= 13 and top3 >= 14 and false_alerts == 0
+    assert ranked[:3] == ["upstream", "timeout", "release"]
+    assert duplicate == 3 and recovery_seconds == 30
+    assert all(case["ranked"] == ["unknown"] for case in cases[-3:-1]), (
+        "Bare symptoms need more evidence"
+    )
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="rca-cases-") as folder:
+        evaluate(folder)
