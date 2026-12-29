@@ -495,3 +495,62 @@ def test_retain_and_retry_failed_fetch(admin, monkeypatch):
     monkeypatch.setattr(tasks, "job_evidence", lambda *_: ("OOMKilled", 1))
     assert tasks.drain_one()
     assert admin.get("/ops/overview").json()["incidents"][0]["environment"] == "ci"
+
+
+def test_invited_access_revoke_and_restore(admin, monkeypatch):
+    from app.ops import workspace
+
+    credentials = credential(admin, "events")
+    event = dict(service="orders", message="OOMKilled", key="mem")
+    ident = admin.post("/hooks/events", headers=credentials, json=event).json()[
+        "incidents"
+    ][0]
+    snapshot = admin.post("/ops/archive").json()
+    assert ident not in snapshot["archive"]
+    assert admin.post("/ops/restore", json=snapshot).status_code == 409
+    assert admin.post("/ops/restore", json={"archive": "bad"}).status_code == 400
+    with SessionLocal() as db:
+        db.query(Incident).delete()
+        db.query(Event).delete()
+        db.commit()
+    assert admin.post("/ops/restore", json=snapshot).json()["restored"] == 1
+    member = TestClient(app)
+    monkeypatch.setattr(workspace, "app_config", lambda db: {"client_id": "id"})
+    user = {"login": "fixture", "id": 123}
+    monkeypatch.setattr(workspace, "gh", lambda path: user)
+    monkeypatch.setattr(workspace, "user_identity", lambda *args: (user, "ignored"))
+
+    def login():
+        result = member.post("/auth/github/start").json()
+        return member.post("/auth/github/finish", json={**result, "code": "mockcode"})
+
+    assert login().status_code == 403
+    assert (
+        admin.post(
+            "/ops/members", json=dict(login="fixture", role="viewer")
+        ).status_code
+        == 200
+    )
+    member.headers["Authorization"] = "Bearer " + login().json()["token"]
+    assert member.get("/ops/overview").json()["actor"]["role"] == "viewer"
+    path = "/ops/incidents/" + ident
+    edit_body = {
+        "state": "investigating",
+        "revision": member.get(path).json()["revision"],
+        "owner": "test",
+    }
+    for url in (
+        path,
+        "/ops/archive",
+        "/ops/members",
+        "/ops/notifications",
+        "/ops/integrations/events/rotate",
+        "/rca",
+    ):
+        assert member.post(url, json=edit_body).status_code == 401
+    admin.post("/ops/members", json=dict(login="fixture", role="responder"))
+    reply = member.post(path, json=edit_body)
+    assert reply.status_code == 200, reply.text
+    assert reply.json()["owner"] == "test"
+    assert admin.post("/ops/members/123/remove").status_code == 200
+    assert member.get("/ops/overview").status_code == 401

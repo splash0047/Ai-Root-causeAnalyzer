@@ -98,7 +98,8 @@ export default function Incident({ item, back, save, perform, preview, explain }
               <strong>{e.service}</strong> · {e.signal || e.kind} {e.component && ' · ' + e.component}
               {e.change && (
                 <p>
-                  {e.change.state} · {e.change.owner || 'Unassigned'} · {e.change.resolution}
+                  {e.change.actor} · {e.change.state} · {e.change.owner || 'Unassigned'} ·{' '}
+                  {e.change.resolution}
                 </p>
               )}
               <small>
@@ -150,7 +151,7 @@ export default function Incident({ item, back, save, perform, preview, explain }
           Copy draft
         </Button>
       </details>
-      {!preview && (
+      {!preview && save && (
         <form
           className="opsBlock"
           onSubmit={(e) => {

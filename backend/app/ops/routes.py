@@ -19,7 +19,10 @@ from .github import app_config, save, load, router as github_router
 
 # Signed storage URLs and notification destinations must not enter request logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+from .workspace import router as workspace_router
+
 router = APIRouter()
+router.include_router(workspace_router)
 router.include_router(github_router)
 
 
@@ -207,7 +210,7 @@ def policy(body: Policy, db=Depends(get_db)):
 
 
 @router.get("/ops/overview")
-def overview(db=Depends(get_db)):
+def overview(request: Request, db=Depends(get_db)):
     now = time.time()
     open_count = db.query(Incident).filter(Incident.closed.is_(None)).count()
     critical = (
@@ -245,6 +248,13 @@ def overview(db=Depends(get_db)):
     )
     config = db.get(Setting, "notifications")
     return {
+        "actor": request.state.actor,
+        "members": [
+            json.loads(m.value)
+            for m in db.query(Setting).filter(Setting.name.like("member-%"))
+        ]
+        if request.state.actor["role"] == "owner"
+        else [],
         "open": open_count,
         "critical": critical,
         "mttr": mttr,
@@ -305,7 +315,7 @@ class Edit(BaseModel):
 
 
 @router.post("/ops/incidents/{ident}")
-def edit(ident: str, body: Edit, db=Depends(get_db)):
+def edit(ident: str, body: Edit, request: Request, db=Depends(get_db)):
     if body.verified and (body.state != "resolved" or not body.resolution.strip()):
         raise HTTPException(
             422, "Describe the resolution and confirm recovery before verification."
@@ -328,6 +338,7 @@ def edit(ident: str, body: Edit, db=Depends(get_db)):
 
         event_id = secrets.token_hex(24)
         change = dict(
+            actor=request.state.actor["login"],
             before={
                 "state": row.state,
                 "owner": row.owner,
