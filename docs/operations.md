@@ -96,6 +96,12 @@ For read-only Slack queries, point a slash command at `POST /hooks/slack/command
 
 The default filter is critical only, with a 30-minute cooldown per incident fingerprint, state and destination. The SQL queue uses a single in-process worker and up to four attempts. Retried delivery can duplicate outbound messages. Inspect exhausted jobs in Settings and verify provider configuration.
 
+## Independent uptime alerts
+
+In **Operations → Settings → Uptime monitoring**, open [UptimeRobot setup](https://uptimerobot.com/quick-start/?url=https%3A%2F%2Fsplash0047-rca-backend.hf.space%2Fhealth). Confirm the target is `https://splash0047-rca-backend.hf.space/health`, enter your alert email on the provider's site and confirm the activation email. Check the first successful result in the provider dashboard. This optional external monitor operates separately from GitHub Actions. No workspace key is needed.
+
+The hosted API returns HTTP 503 when the model is unavailable, the snapshot is stale or failing, or the delivery worker stops reporting. A healthy response is HTTP 200. Both responses disable caching. A probe measures readiness at a moment in time and cannot guarantee that every webhook arrived.
+
 ## Hosted recovery
 
 The public backend runs one process with SQLite on its local disk. After a commit, it copies a consistent image using SQLite's backup API, compresses and encrypts it with AES-GCM, and verifies the write by reading it back from a private Hugging Face bucket. The two rotating files include the entire database, including access settings, queued work, runbooks and model history. A process restart restores the latest snapshot and runs a SQLite integrity check before serving traffic.

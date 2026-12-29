@@ -24,6 +24,22 @@ class TestHealth:
         r = client.get("/health")
         assert r.status_code == 200
 
+    @pytest.mark.parametrize("failed,lag", [(True, 0), (False, 180)])
+    def test_unhealthy_hosted_workspace_returns_503(self, monkeypatch, failed, lag):
+        from types import SimpleNamespace
+        import importlib
+        import time
+
+        main = importlib.import_module("app.main")
+        monkeypatch.setattr(main, "snapshots", SimpleNamespace(
+            failed=failed, last_verified=time.time()
+        ))
+        monkeypatch.setattr(main.tasks, "heartbeat", time.monotonic() - lag)
+        result = client.get("/health")
+        assert result.status_code == 503
+        assert result.json()["status"] == "degraded"
+        assert result.headers["cache-control"] == "no-store"
+
     def test_health_has_required_fields(self):
         r = client.get("/health")
         data = r.json()

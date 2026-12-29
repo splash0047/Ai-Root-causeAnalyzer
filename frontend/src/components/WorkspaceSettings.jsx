@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { base } from '../api'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { toast } from 'sonner'
@@ -74,6 +75,31 @@ export default function WorkspaceSettings({ data, api, reload, perform }) {
           </div>
         ))}
       </section>
+      {base === 'https://splash0047-rca-backend.hf.space' && (
+        <section className="opsBlock">
+          <h2>Uptime monitoring</h2>
+          <p>
+            Check the public health endpoint every five minutes with a free UptimeRobot account.
+            Only the public URL is prefilled. Confirm your email with UptimeRobot to start monitoring.
+          </p>
+          <div className="opsRow">
+            <a
+              href={'https://uptimerobot.com/quick-start/?url=' + encodeURIComponent(base + '/health')}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Set up UptimeRobot
+            </a>
+            <a
+              href="https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml?query=event%3Aschedule"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Check GitHub timer history
+            </a>
+          </div>
+        </section>
+      )}
       <section className="opsBlock">
         <h2>Incident backup</h2>
         <p>
