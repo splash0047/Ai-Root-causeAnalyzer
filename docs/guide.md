@@ -18,11 +18,24 @@ Use **Paste data or connect API** under either dataset. Sources can differ betwe
 ]
 ```
 
+## Continuous GitHub monitoring
+
+1. Go to **Investigate → GitHub Actions**. Enter a GitHub.com repository as `owner/repo`. For private access select **Private repository** and create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with a short expiry, only the target repository and **Actions → Read-only**. Organization approval may be required. Enter it only in the app’s password field. Never commit a personal token.
+2. Select **Connect repository**. Choose active workflows by name, download `rootcause.yml` and review it. Use **Upload on GitHub** to add the file under `.github/workflows/` on the default branch through your normal review process. You need permission to edit workflows. The dashboard itself has read-only access.
+3. After merge, refresh the dashboard. The first run checks the most recent failed workflow in the repository, even if it predates installation. Future runs inspect failures from the selected workflows. Successful builds skip the analysis job. Update the list in the YAML if workflows are added or renamed.
+4. In GitHub, open **Actions → Rootcause monitor** for the summary and JSON artifact. To reanalyze a specific run, choose **Run workflow** on the default branch and enter the numeric run ID. To stop automatic analysis, disable that workflow in GitHub. **Disconnect** clears the browser session without disabling the installed workflow.
+
+The browser requests repository metadata, jobs and report metadata directly from GitHub. It keeps the credential in memory and refreshes the feed every minute for authenticated connections or every ten minutes for public access while the tab is visible. No personal token is required by the runner. A dashboard connection alone does not install monitoring. Restrictive organization policies may require approval for the pinned public Rootcause and upload-artifact actions. GitHub Actions minutes and storage limits apply.
+
+The runner uses a job-scoped `GITHUB_TOKEN` with Actions read permission. It never checks out the failing branch or executes its code. The analyzer checks up to 500 jobs for the triggering attempt, examines the first 10 failures and scans up to 8 MiB per job. Signed log downloads use HTTPS without forwarding the GitHub token. Reports contain numeric identifiers, step and log locations, fixed diagnosis categories and recommended checks. They omit raw logs, exception payloads and job names.
+
+The dashboard displays up to eight recent failed runs and matches attempts against the latest 100 monitor runs and 100 artifacts. Report artifacts expire after 14 days or earlier under repository policy. The GitHub summary may still be available after expiry. A disabled monitor, unavailable log, interrupted job or missing artifact can leave a run without a diagnosis. A matching signature suggests a cause and needs verification. Monitoring covers GitHub Actions failures. Application errors outside CI require a separate source.
+
 ## Inspect software failures
 
-Paste a public run or job link into **GitHub Actions**. The inspector reads up to 100 jobs from the run and checks the first page of annotations for up to five failed or blocked jobs. It displays the first failed step for each job when available. GitHub rate limits and log retention apply. A job link selects the containing run. The job page provides the full log subject to GitHub access.
+Choose **GitHub Actions → Inspect one workflow run**. Paste a public run or job link, or connect first for a private run. The inspector reads up to 100 jobs from the run and checks the first page of annotations for up to five failed or blocked jobs. It displays the first failed step for each job when available. GitHub rate limits and log retention apply. A job link selects the containing run. The job page provides the full log subject to GitHub access.
 
-For private builds and application failures, paste one sanitized excerpt into **Error logs**. Use up to 100,000 characters. The reader prefers the deepest explicit `Caused by` line, then a known symptom, then a generic exception. It looks for a nearby stack frame and suggests a check. Mixed logs can match unrelated messages. Use **Clear log** to remove the excerpt from the tab. The app never saves logs as reports.
+For optional local analysis, paste one sanitized excerpt into **Error logs**. Use up to 100,000 characters. The reader prefers the deepest explicit `Caused by` line, then a known symptom, then a generic exception. It looks for a nearby stack frame and suggests a check. Mixed logs can match unrelated messages. Use **Clear log** to remove the excerpt from the tab. The app never saves logs as reports.
 
 ## Run the workspace
 

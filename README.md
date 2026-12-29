@@ -24,7 +24,8 @@ Open **Investigate → Datasets → Checkout fraud**. In this synthetic example,
 
 | Starting point | How to use it | Evidence you get |
 | --- | --- | --- |
-| GitHub Actions | Paste a public run or job URL | Failed jobs, first failing steps, available error annotations and links to GitHub |
+| Continuous monitoring | Connect a public or private GitHub repository and install the workflow once | Automatic failure analysis, a likely cause, log location and next check, even with the browser closed |
+| GitHub Actions | Open a run or job URL in the inspector | Failed jobs, first failing steps, available error annotations and links to GitHub |
 | Application logs | Paste a sanitized Python, Node.js or Java trace | A likely exception, line number, nearby stack frame and a suggested next check |
 | Google Sheets or Excel | Copy a range with headers and paste it into either dataset | A comparison without creating an export |
 | JSON API | Enter a public HTTPS endpoint that allows browser access | One snapshot per request, with row and column counts |
@@ -32,7 +33,13 @@ Open **Investigate → Datasets → Checkout fraud**. In this synthetic example,
 | CI or scheduled batch jobs | Run the Node CLI on two files | A JSON report and separate exit codes for stable, review, limited evidence and invalid input |
 | Model lab | Use the optional authenticated Python service | Synthetic failure simulation, SHAP diagnostics, substitution tests, benchmarks, ablations and diagnosis history |
 
-The public workspace requires no login. The model lab requires a key. For private builds, paste a sanitized excerpt. The GitHub integration reads public job metadata and annotations. It does not download private logs.
+## Automatic GitHub investigations
+
+Open **GitHub Actions → Use this project → Connect repository** in the [live app](https://splash0047.github.io/Ai-Root-causeAnalyzer/) to see recent failures. The [monitor](.github/workflows/rootcause.yml) watches this project’s CI, Pages deployment and backend sync.
+
+For your own repository, select **Private repository** if needed and use a fine-grained token scoped to that repository with **Actions read**. Choose the workflows to monitor and commit the generated file once. The dashboard token stays in browser memory and goes only to GitHub. Each diagnosis runs on a GitHub runner with its own short-lived read-only credential.
+
+The [analyzer](monitor/analyze.mjs) inspects failed job logs, publishes a GitHub run summary and retains a structured report for up to 14 days. The dashboard links to the original job and the investigation. Raw log lines stay on GitHub. [Setup, limits and troubleshooting](docs/guide.md#continuous-github-monitoring)
 
 ## Inside the app
 
@@ -67,12 +74,15 @@ These screenshots were captured in Chromium from the production build. Select a 
 flowchart TD
     Files["Files or pasted cells"] --> Worker
     API["Public JSON endpoint"] -->|One snapshot| Worker
-    GitHub["GitHub Actions API"] -->|Jobs and annotations| Inspector
+    Build["Failed workflow"] -->|Completion event| Monitor["GitHub runner"]
+    Monitor -->|Summary and report| GitHub["GitHub Actions API"]
+    GitHub -->|Read-only access| Inspector
     subgraph Browser["React workspace on GitHub Pages"]
         Worker["Web Worker"] --> Engine["Batch comparison engine"]
         Engine --> Report["Filterable report"]
         Report -->|User saves| Storage["Browser storage or JSON export"]
-        Inspector["Run inspector"] -->|User pastes excerpt| Logs["Local stack trace reader"]
+        Inspector["Repository monitor and run inspector"]
+        Trace["Pasted trace"] --> Logs["Local stack trace reader"]
         Lab["Model lab"]
     end
     CLI["Node CLI"] -.->|Reuses| Engine

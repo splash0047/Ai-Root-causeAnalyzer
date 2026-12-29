@@ -149,9 +149,10 @@ export default function App() {
         </div>
         <h3>Choose a source</h3>
         <p>
-          For build failures, paste a public GitHub Actions run URL. For application errors, paste a
-          single sanitized stack trace into Error logs. Rule matches suggest the next check and may miss
-          the cause. Clear sensitive excerpts after use.
+          Open GitHub Actions to connect a repository and install automatic failure analysis. Private
+          dashboards use a read-only token. For application errors outside Actions, paste a single
+          sanitized stack trace into Error logs. Rule matches suggest the next check and may miss the
+          cause. Clear sensitive excerpts after use.
         </p>
         <p>
           For datasets, paste a range with headers from Excel or Google Sheets, import a public JSON
