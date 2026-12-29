@@ -205,6 +205,15 @@ export default function Report({ report, back, backLabel, saved, save }) {
         ) : (
           <p>Accuracy is unknown. Add predicted and observed classes to measure performance.</p>
         )}
+        {(report.lowCoverage || report.coverageDrop) && (
+          <p role="alert">
+            <b>
+              Limited evidence. Scored coverage {pct(report.coverage[0])} → {pct(report.coverage[1])}.
+            </b>{' '}
+            Check missing predictions, delayed labels and join keys. Accuracy reflects only complete
+            pairs.
+          </p>
+        )}
         {fields[0]?.scale && (
           <p>
             <b>Check the units of {fields[0].name}.</b> The current quartiles are about{' '}

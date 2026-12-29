@@ -10,7 +10,7 @@ function numeric(value) {
 
 // GitHub returns a one-minute signed storage redirect. Never forward the
 // repository token beyond api.github.com or print a signed URL on errors.
-async function logFor(api, id, fetcher) {
+async function logFor(api, id, fetcher, failedStep) {
   let response = await api('/actions/jobs/' + numeric(id) + '/logs')
   if (response.status === 302) {
     const url = new URL(response.headers.get('location'))
@@ -39,7 +39,7 @@ async function logFor(api, id, fetcher) {
       break
     }
   }
-  return { ...diagnose(Buffer.concat(chunks).toString('utf8')), truncated }
+  return { ...diagnose(Buffer.concat(chunks).toString('utf8'), failedStep), truncated }
 }
 
 export async function analyze({ repo, token, runId, attempt, fetcher = fetch }) {
@@ -78,11 +78,12 @@ export async function analyze({ repo, token, runId, attempt, fetcher = fetch }) 
   const results = []
   for (const job of errors.slice(0, 10)) {
     const id = numeric(job.id)
-    const step = job.steps?.find((s) => failed.has(s.conclusion))?.number
+    const failedStep = job.steps?.find((s) => failed.has(s.conclusion))
+    const step = failedStep?.number
     let match
     for (let retry = 0; retry < 2; retry++) {
       try {
-        match = await logFor(api, id, fetcher)
+        match = await logFor(api, id, fetcher, failedStep)
         break
       } catch {
         if (!retry) await new Promise((resolve) => setTimeout(resolve, 1500))
@@ -114,6 +115,17 @@ export function render(repo, report) {
         (r.line ? ` · Job log line ${r.line}` : '') +
         (r.truncated ? ' · First 8 MiB only' : ''),
       r.advice,
+      ...(r.ranked || [])
+        .slice(1)
+        .map(
+          (item) =>
+            'Also check ' +
+            finding(item.code).title +
+            ' · log line ' +
+            item.line +
+            ' · ' +
+            item.evidence,
+        ),
     )
   }
   lines.push('These are diagnostic leads. Verify the original failure before changing production.')
