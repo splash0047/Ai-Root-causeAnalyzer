@@ -1,6 +1,8 @@
 export function responsePlan(item) {
   const first = item.hypotheses[0]
-  const affected = item.timeline.find((e) => e.component)
+  const affected =
+    item.timeline.find((e) => first.event_id && e.id === first.event_id && e.component) ||
+    item.timeline.find((e) => e.service === item.service && e.component)
   const change = item.timeline.find((e) => e.kind === 'deploy')
   const verification = item.history[0]?.resolution
   return [

@@ -1,3 +1,4 @@
+import TraceReplay from './TraceReplay'
 import { lazy, Suspense } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -422,6 +423,7 @@ export default function Assistant({ connect }) {
         ))}
       </div>
       <Conversation key={id} item={item} />
+      <TraceReplay key={'replay-' + id} item={item} />
     </div>
   )
 }

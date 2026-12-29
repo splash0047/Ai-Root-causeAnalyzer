@@ -1,3 +1,4 @@
+import Health from './components/Health'
 import { Toaster, toast } from 'sonner'
 import { base } from './api'
 import { lazy, Suspense, useRef, useState } from 'react'
@@ -23,11 +24,13 @@ function loadReports() {
 
 export default function App() {
   const [page, setPage] = useState(
-    base && location.hash.startsWith('#incidents')
-      ? 'Operations'
-      : location.hash === '#ask'
-        ? 'Ask Rootcause'
-        : 'Investigate',
+    base && location.hash === '#status'
+      ? 'Status'
+      : base && location.hash.startsWith('#incidents')
+        ? 'Operations'
+        : location.hash === '#ask'
+          ? 'Ask Rootcause'
+          : 'Investigate',
   )
   const [night, setNight] = useState(() => document.documentElement.classList.contains('night'))
   const [returnPage, setReturnPage] = useState('Investigate')
@@ -38,7 +41,14 @@ export default function App() {
   function go(next) {
     setError('')
     setPage(next)
-    const target = next === 'Ask Rootcause' ? '#ask' : next === 'Operations' ? '#incidents' : ''
+    const target =
+      next === 'Status'
+        ? '#status'
+        : next === 'Ask Rootcause'
+          ? '#ask'
+          : next === 'Operations'
+            ? '#incidents'
+            : ''
     window.history.replaceState({}, '', window.location.pathname + window.location.search + target)
     window.scrollTo(0, 0)
   }
@@ -187,6 +197,20 @@ export default function App() {
           <Suspense fallback={<p>Loading model lab…</p>}>
             <Lab />
           </Suspense>
+        )}
+        {base && page === 'Status' && <Health />}
+        {base && page !== 'Status' && (
+          <div className="statusFoot">
+            <a
+              href="#status"
+              onClick={(e) => {
+                e.preventDefault()
+                go('Status')
+              }}
+            >
+              Service status ↗
+            </a>
+          </div>
         )}
       </main>
       <dialog ref={guide} aria-labelledby="guide-title">

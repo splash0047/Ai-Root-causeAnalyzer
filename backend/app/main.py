@@ -677,23 +677,37 @@ def run_demo_benchmark():
 
 @app.head("/health", include_in_schema=False)
 @app.get("/health")
-def health_check(request: Request, response: Response):
+def health_check(request: Request, response: Response, history: bool = False):
     worker_ok = tasks.heartbeat is not None and time.monotonic() - tasks.heartbeat < 120
     durable = bool(snapshots and not snapshots.failed and snapshots.last_verified
                    and time.time() - snapshots.last_verified < 300)
-    ready = lab_ready() and (not snapshots or (durable and worker_ok))
+    # A successful worker cycle includes a query against the workspace task table.
+    postgres = engine.dialect.name == "postgresql"
+    ready = (lab_ready() and (not snapshots or durable)
+             and (not (postgres or snapshots) or worker_ok))
     response.headers["Cache-Control"] = "no-store"
     response.status_code = 200 if ready else 503
     if "uptimerobot" in request.headers.get("user-agent", "")[:512].lower():
         request.app.state.uptime_probes.append({
             "at": int(time.time()), "method": request.method, "status": response.status_code
         })
+    summary = {}
+    if history:
+        start = int(time.time()) - 86400
+        hours = [dict(start=start + n*3600, count=0, failed=0) for n in range(24)]
+        for probe in list(request.app.state.uptime_probes):
+            if probe["at"] >= start:
+                slot = hours[min(23, (probe["at"] - start) // 3600)]
+                slot["count"] += 1
+                slot["failed"] += int(probe["status"] != 200)
+        summary["hours"] = hours
     return {
+        **summary,
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
         "release": os.getenv("RCA_DEPLOY_REF", "local"),
         "storage": ("verified" if durable else "unavailable") if snapshots else
-                   ("postgres" if engine.dialect.name == "postgresql" else "local"),
+                   (("postgres" if worker_ok else "unavailable") if postgres else "local"),
         "model_loaded": model is not None,
         "auth_required": bool(settings.API_KEY),
         "rca_logic_version": settings.RCA_LOGIC_VERSION,

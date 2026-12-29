@@ -17,7 +17,7 @@ Viewers can inspect incidents and activity and run the temporary verification ex
 ## Connect GitHub
 
 1. Open **Integrations → Register GitHub App**. Allow the popup and review the private app manifest on GitHub. The manifest requests read access to Actions, metadata, deployments and contents. Registration needs a GitHub account with permission to create the app.
-2. Choose **Select repositories**. Grant access to the repositories you intend to watch. Choose **Sign in with GitHub** to check access. The picker reads the first 100 installations and up to 100 repositories per installation.
+2. Continue to repository selection in the popup. If it closes, choose **Select repositories**. Grant access to the repositories you intend to watch. Choose **Sign in with GitHub** to check access. The picker reads the first 100 installations and up to 100 repositories per installation.
 3. Inspect the webhook delivery for a completed failed or timed-out job. A signed job event queues an investigation. The worker fetches up to about 8 MiB of the job log with a short-lived installation credential and examines the failed step. If log retrieval exhausts retries, check the failed job in Settings and retry after correcting access. Successful deployment statuses can supply release context when environment and service match.
 4. To stop delivery, remove the repository or uninstall the app on GitHub. For an existing app, set the six `GITHUB_*` variables in the server secret store. Use the exact site URL as the callback and the API origin plus `/hooks/github` as the signed webhook. Subscribe to `workflow_job` and `deployment_status`.
 
@@ -40,6 +40,8 @@ curl --fail-with-body "$RCA_API/hooks/events" \
 Send a second event with a fresh delivery ID, the same service, environment and key, and `"kind":"recovery"` only after recovery. A stale recovery cannot close a newer failure. Supply `at` as an ISO timestamp or Unix seconds, milliseconds or nanoseconds. Omitted timestamps use receipt time. Omitted environments default to production. The default event kind is error. Send failures only through the custom endpoint. Use a stable incident key and a unique delivery ID per occurrence.
 
 Each JSON request accepts up to 2 MiB. OTLP logs, traces and metrics allow 2,048 signals per request. Other receivers allow 250. Custom batches use `{"events":[...]}`. Without an idempotency key, identical bodies are deduplicated, so include an event timestamp. Use short identifiers made of letters, digits, underscores, hyphens, dots, slashes, @ and colons. Redact data before forwarding. The backend stores identifiers, timings and classified findings. Operator notes and exported reports can carry sensitive context.
+
+To identify dependencies, send a unique `span` for each observed error, a shared `trace` and the caller’s span ID as `parent`. For example, give checkout the span `request` and its database error the span `db` with parent `request`. Use the same environment and supply the actual event times. The ranker looks for failing descendants within five minutes before the symptom. The graph reflects observed errors. Successful calls and missing spans can leave gaps. Review the incident timeline, replay it and compare any previous verified resolutions before taking action.
 
 ## Supported inputs
 
@@ -74,12 +76,12 @@ When editing through the API, send the current incident `revision` with the comp
 
 ## Review a repair
 
-1. Open **Ask Rootcause → Prepare a repair**. Enter a repository-relative path and the complete original file with secrets removed. The editor accepts up to 6,000 characters. Use at most 2,200 characters to request a model suggestion.
+1. Open **Ask Rootcause → Prepare a repair**. Pick a local folder, search by path and open a small file, or paste a repository-relative path and the complete file with secrets removed. File selection and import matching run in the browser. The editor accepts up to 6,000 characters. Use at most 2,200 characters to request a model suggestion.
 2. Type a replacement or enable the on-device model and choose **Suggest change**. Add a regression test manually or select **Generate test**. Check the full diff and confirm your review to download. JavaScript and JSON syntax checks cannot verify the proposed behavior. The editor never runs the code.
-3. Inspect the patch locally, check it with `git apply --check rootcause.patch`, and apply only the intended changes in an isolated checkout. Reproduce the failure, verify the fix and run the full suite. Push the reviewed commit to a branch named `repair/...` in the same repository.
-4. Wait for the **CI Pipeline** push run to succeed. Under **Actions → Open reviewed repair draft**, run from the default branch, enter the repair branch and its full 40-character commit SHA, and confirm approval. The workflow checks the branch tip and CI result before requesting a draft PR. Recheck the PR head before merging. No automatic merge or deployment is performed by this workflow.
+3. Inspect the patch locally, check it with `git apply --check rootcause.patch`, and apply only the intended changes in an isolated checkout. Reproduce the failure, verify the fix and run the full suite. For the automated draft, include a standalone Node 22 regression test at `repair-tests/rootcause.test.mjs`. The runner uses a read-only checkout without network, credentials or installed project packages. Test locally with `bash monitor/sandbox.sh /path/to/exported-tree` on a clean export without .git. For other runtimes, use your own test runner and open a manual draft. Push the reviewed commit to a branch named `repair/...` in the same repository.
+4. Wait for the **CI Pipeline** push run to succeed. Under **Actions → Open reviewed repair draft**, run from the default branch, enter the repair branch and its full 40-character commit SHA, and confirm approval. The workflow runs the [offline test](../monitor/sandbox.sh) against the reviewed revision and checks the branch tip and CI result before requesting a draft PR. Recheck the PR head before merging. No automatic merge or deployment is performed by this workflow.
 
-The repository must allow GitHub Actions to create pull requests. In another repository, install [the draft workflow](../.github/workflows/review-repair.yml) and configure your own `ci.yml` to run on pushes to `repair/**`. Keep the branch under trusted control. You can also open the draft manually.
+The repository must allow GitHub Actions to create pull requests. In another repository, install [the draft workflow](../.github/workflows/review-repair.yml) and [runner](../monitor/sandbox.sh) and configure your own `ci.yml` to run on pushes to `repair/**`. Keep the branch under trusted control. You can also open the draft manually.
 
 ## Delivery and persistence
 
@@ -94,9 +96,26 @@ Configure the destination on the server, then explicitly enable it under **Setti
 
 For read-only Slack queries, point a slash command at `POST /hooks/slack/commands`. Set `SLACK_SIGNING_SECRET`, `SLACK_TEAM_ID` and a comma-separated allowlist of `SLACK_USER_IDS` without spaces. Use `/rootcause open` for up to five recent open incidents or `/rootcause <incident-id>` for one diagnosis. Access to the web workspace is separate.
 
+For Teams, configure an outgoing webhook at `POST /hooks/teams/commands`. Store its base64 secret in `TEAMS_SIGNING_KEY`. Set `TEAMS_TENANT_ID`, `TEAMS_TEAM_ID`, `TEAMS_CHANNEL_ID` and comma-separated `TEAMS_USER_IDS` using the allowed users’ Entra object IDs. Only use a channel where everyone may see the replies. This endpoint requires the signed message to arrive within five minutes. The outgoing webhook is separate from the notification destination.
+
+Both integrations support `open`, `why <id>`, `timeline <id>` and `next <id>`. Use the full incident ID. Replies omit raw logs and private notes. Verify access with a permitted account before relying on either integration.
+
 The default filter is critical only, with a 30-minute cooldown per incident fingerprint, state and destination. The SQL queue uses a single in-process worker and up to four attempts. Retried delivery can duplicate outbound messages. Inspect exhausted jobs in Settings and verify provider configuration.
 
+## Isolated workspaces
+
+Run one [Compose project](../compose.workspace.yml) per team on your own Docker host. Set unique `RCA_API_KEY`, `RCA_VAULT_KEY` and URL-safe `RCA_DB_PASSWORD` values of at least 32 random characters in a protected environment file outside the repository. Keep the vault key stable. Set unused `RCA_BACKEND_PORT` and `RCA_FRONTEND_PORT` values, for example 8100 and 5100.
+
+```sh
+docker compose --env-file /secure/team-a.env -p team-a -f compose.workspace.yml up --build -d
+```
+
+Open the frontend on localhost at the chosen port. Repeat with a different project name, file, ports and credentials for each workspace. Each stack has a dedicated PostgreSQL volume and loopback-only web ports. Schedule backups, test restores and set external HTTPS origins before enabling remote webhooks. Keep the host and Docker administrators trusted. This is deployment-level isolation. The public deployment still serves a single workspace.
+
 ## Independent uptime alerts
+
+The [public status page](https://splash0047.github.io/Ai-Root-causeAnalyzer/#status) refreshes every minute while visible. It uses `/health?history=true` for hourly counts. These are requests identified by their user agent. A process restart clears the counters and an outage can prevent a request from arriving. Use the external monitor’s history to measure availability.
+
 
 Both `HEAD` and `GET` on `/health` report the same readiness status. The owner's authenticated `/ops/overview` includes `uptime_probes` with the latest 384 requests identifying as UptimeRobot (Unix seconds, method and status). This in-memory list resets on restart. User agents can be spoofed. Check the provider dashboard for confirmed availability and alert delivery.
 

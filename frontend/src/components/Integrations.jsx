@@ -56,8 +56,10 @@ function GitHub({ api, perform, reload }) {
     setWaiting(true)
     try {
       const result = await githubPopup(api)
-      if (result.slug) setStatus({ configured: true, slug: result.slug })
-      else setAccount(result)
+      if (result.slug) {
+        setStatus({ configured: true, slug: result.slug })
+        toast.success('Select repositories in GitHub, then verify access here.')
+      } else setAccount(result)
       await reload()
     } finally {
       setWaiting(false)
@@ -67,9 +69,9 @@ function GitHub({ api, perform, reload }) {
     <section className="opsBlock">
       <h3>GitHub App</h3>
       <p>
-        Register a private GitHub App once for this workspace, then install it on selected repositories.
-        The backend reads failed job logs temporarily and stores normalized findings. Use the Actions
-        monitor instead to keep raw logs inside GitHub.
+        Connect once, select repositories in GitHub, then verify access. Failure reports arrive
+        automatically after installation. The backend reads failed job logs temporarily and stores
+        normalized findings. Use the Actions monitor instead to keep raw logs inside GitHub.
       </p>
       {status?.error ? (
         <p role="alert">Unable to load GitHub App settings.</p>
@@ -79,8 +81,8 @@ function GitHub({ api, perform, reload }) {
             {waiting
               ? 'Waiting for GitHub…'
               : status?.configured
-                ? 'Sign in with GitHub'
-                : 'Register GitHub App'}
+                ? 'Verify repository access'
+                : 'Connect GitHub App'}
             <ArrowUpRight />
           </Button>
           {status?.configured && (

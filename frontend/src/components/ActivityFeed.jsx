@@ -1,3 +1,4 @@
+import { ServiceLinks } from './TraceReplay'
 import { useEffect, useState } from 'react'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -141,6 +142,13 @@ export default function ActivityFeed({ api, open, owner, view, perform }) {
     )
   return (
     <>
+      <section className="opsBlock">
+        <h2>Live service calls</h2>
+        <p>
+          Parent and child spans from the latest 500 events. Use the search below to narrow the trace.
+        </p>
+        <ServiceLinks events={events} />
+      </section>
       <section className="opsBlock">
         <h2>Rising metrics</h2>
         {data.trends.length === 0 ? (

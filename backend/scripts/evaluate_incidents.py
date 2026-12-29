@@ -144,6 +144,8 @@ def evaluate(directory):
             {"service": "checkout", "kind": "deploy", "release": "v2", "at": now - 90},
             {
                 "service": "database",
+                "span": "db",
+                "parent": "request",
                 "trace": "probe",
                 "at": now - 35,
                 "message": "too many connections",
@@ -152,6 +154,7 @@ def evaluate(directory):
                 "service": "checkout",
                 "trace": "probe",
                 "key": "slow",
+                "span": "request",
                 "at": now - 30,
                 "message": "timed out",
             },

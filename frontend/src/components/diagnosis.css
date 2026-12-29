@@ -1,0 +1,107 @@
+.replay,
+.healthPanel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.replay input[type='range'] {
+  width: 100%;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+.replaySignal,
+.serviceLinks > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.replaySignal {
+  background: var(--color-muted);
+  padding: 13px 16px;
+  border-radius: 10px;
+}
+.replaySignal time,
+.healthPanel time {
+  font: 12px var(--mono);
+  color: var(--muted);
+}
+.serviceLinks {
+  display: grid;
+  gap: 6px;
+}
+.serviceLinks > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  color: var(--muted);
+}
+.serviceLinks strong {
+  border: 1px solid var(--line);
+  padding: 10px 13px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.serviceLinks .selectedPath strong:last-child {
+  background: var(--color-secondary);
+  color: var(--color-secondary-foreground);
+}
+.replay details {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.replay summary {
+  cursor: pointer;
+}
+.replay details p {
+  margin-top: 10px;
+}
+.healthPanel .healthItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.healthPanel .healthItem b {
+  color: #08745d;
+}
+.night .healthPanel .healthItem b {
+  color: #61d9ad;
+}
+.healthPanel .healthItem b[data-ok='false'] {
+  color: #dc674b;
+}
+.healthStrip {
+  display: flex;
+  gap: 4px;
+  height: 36px;
+}
+.healthStrip i {
+  border-radius: 4px;
+  flex: 1;
+  background: var(--line);
+}
+.healthStrip .ok {
+  background: #18a887;
+}
+.healthStrip .poor {
+  background: #df7650;
+}
+.healthStrip .partial {
+  background: #d6a346;
+}
+.statusFoot {
+  display: flex;
+  justify-content: center;
+  font-size: 13px;
+  margin: 36px 0 0;
+}
+.statusFoot a {
+  color: var(--muted);
+}
+.repoPick {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

@@ -93,7 +93,8 @@ def test_timeline_recovery_and_prior_fix(admin):
     path = "/ops/incidents/" + result["incidents"][-1]
     data = admin.get(path).json()
     assert data["count"] == 2
-    assert data["hypotheses"][0]["strength"] == "Same trace"
+    assert data["hypotheses"][0]["code"] == "timeout"
+    assert data["hypotheses"][1]["strength"] == "Same trace"
     assert data["timeline"][0]["release"] == "v2"
     assert (
         admin.post(path, json={"state": "resolved", "verified": True}).status_code
@@ -351,7 +352,7 @@ def test_notifications_are_opt_in_and_coalesced(admin, monkeypatch):
 def test_verification_is_isolated(admin):
     result = admin.post("/ops/verify", json={}).json()
     assert result["duplicates"] == 3 and len(result["timeline"]) == 3
-    assert result["hypotheses"][0]["strength"] == "Same trace"
+    assert result["hypotheses"][0]["strength"] == "Linked spans"
     assert admin.get("/ops/overview").json()["incidents"] == []
 
 
@@ -430,7 +431,8 @@ def test_later_trace_and_cause(admin):
         "incidents"
     ]
     d = admin.get("/ops/incidents/" + ids[0]).json()
-    assert d["trace"] == "two" and d["hypotheses"][0]["code"] == "upstream"
+    assert d["trace"] == "two" and d["hypotheses"][1]["code"] == "upstream"
+    assert d["trace_basis"] == "timing"
     assert d["title"] != "Cause undetermined"
 
 
@@ -667,3 +669,132 @@ def test_ticket_is_reused(admin, monkeypatch, channel, suffix):
         )
         assert tasks.drain_one()
     assert len(send.call_args_list) == 2 and send.call_args.args[0].endswith(suffix)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "sibling",
+        "nested",
+        "missing",
+        "cycle",
+        "collision",
+        "later",
+        "staging",
+        "reversed",
+    ],
+)
+def test_branch_ranking(admin, case):
+    h = credential(admin, "events")
+    now = time.time()
+    rows = [
+        dict(
+            service="db",
+            span="db",
+            parent="cart",
+            message="too many connections",
+            at=now - 6,
+        ),
+        dict(
+            service="analytics",
+            span="other",
+            parent="gateway",
+            message="ECONNREFUSED",
+            at=now - 3,
+        ),
+        dict(
+            service="checkout",
+            span="cart",
+            parent="gateway",
+            message="timed out",
+            at=now - 1,
+        ),
+    ]
+    if case == "nested":
+        rows[0]["parent"] = "sql"
+        rows.append(
+            dict(
+                service="proxy",
+                span="sql",
+                parent="cart",
+                at=now - 4,
+                message="HTTP 502",
+            )
+        )
+    if case == "missing":
+        rows[0]["parent"] = "missing"
+    if case == "cycle":
+        rows[2]["parent"] = "db"
+    if case == "collision":
+        rows[1]["span"] = "db"
+    if case == "later":
+        rows[0]["at"] = now
+    if case == "staging":
+        rows[0]["environment"] = "staging"
+    if case == "reversed":
+        rows.reverse()
+    result = admin.post(
+        "/hooks/events",
+        headers=h,
+        json={"events": [dict(e, trace="abc") for e in rows]},
+    )
+    assert result.status_code == 200
+    ident = next(
+        x["id"]
+        for x in admin.get("/ops/overview").json()["incidents"]
+        if x["service"] == "checkout"
+    )
+    report = admin.get("/ops/incidents/" + ident).json()
+    top = report["hypotheses"][0]
+    if case in {"nested", "sibling", "reversed"}:
+        assert top["code"] == "upstream" and top["reason"].startswith("db ")
+        assert len(top["path"]) == (3 if case == "nested" else 2)
+        assert top["event_id"] == top["path"][-1]
+    else:
+        assert report["trace_basis"] == "unlinked"
+        assert top["code"] == "timeout"
+
+
+def test_teams_queries_are_scoped_to_sender_and_channel(admin, monkeypatch):
+    import base64
+
+    user = "fixture"
+    signing = b"example-teams-signing-secret"
+    monkeypatch.setenv("TEAMS_SIGNING_KEY", base64.b64encode(signing).decode())
+    monkeypatch.setenv("TEAMS_USER_IDS", user)
+    for key in ("tenant", "team", "channel"):
+        monkeypatch.setenv("TEAMS_" + key.upper() + "_ID", key)
+    url = "/hooks/teams/commands"
+    client = TestClient(app)
+    assert client.post(url, json={}).status_code == 401
+
+    def post(query, channel="channel", age=0):
+        body = json.dumps(
+            {
+                "type": "message",
+                "text": "<at>RCA</at> " + query,
+                "timestamp": time.time() - age,
+                "from": {"aadObjectId": user},
+                "channelData": {
+                    "tenant": {"id": "tenant"},
+                    "team": {"id": "team"},
+                    "channel": {"id": channel},
+                },
+            }
+        ).encode()
+        sig = base64.b64encode(hmac.digest(signing, body, "sha256")).decode()
+        return client.post(url, content=body, headers={"Authorization": "HMAC " + sig})
+
+    assert post("open", "other").status_code == 401
+    assert post("open", age=420).status_code == 401
+    assert post("open").json()["text"] == "No open incidents."
+    result = admin.post(
+        "/hooks/events",
+        headers=credential(admin, "events"),
+        json={"service": "orders", "message": "OOMKilled private sample"},
+    )
+    ident = result.json()["incidents"][0]
+    assert ident in post("open").json()["text"]
+    assert "Memory exhausted" in post("why " + ident).json()["text"]
+    assert "UTC" in post("timeline " + ident).json()["text"]
+    assert "private sample" not in post("next " + ident).json()["text"]

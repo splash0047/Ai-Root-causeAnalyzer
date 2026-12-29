@@ -1,3 +1,4 @@
+import TraceReplay from './TraceReplay'
 import { InlineAssistant } from './Assistant'
 import { useState } from 'react'
 import { ArrowLeft, Download, ClipboardCopy } from 'lucide-react'
@@ -90,6 +91,7 @@ export default function Incident({ item, back, save, perform, preview, explain }
           </details>
         )}
       </div>
+      <TraceReplay item={item} />
       <div className="opsBlock">
         <h2>Incident timeline</h2>
         {item.trace && <p>Trace · {item.trace}</p>}

@@ -1,6 +1,11 @@
 // Only fixed text and numeric locations may leave the analysis step.
 // Prefer specific symptoms over cascading build failures and generic exit codes.
 export const signatures = {
+  storage: [
+    /^(?:[0-9T:.Z-]+ )?(?:##\[error\])?(?:Writable private volume not confirmed|Expected recovery volume has no snapshots|Snapshot read-back failed)/i,
+    'Storage verification failed',
+    'Compare the configured mount with the running service and verify the latest backup before writing.',
+  ],
   binary: [
     /push was rejected because it contains binary files/i,
     'Binary files rejected by remote',
