@@ -57,7 +57,7 @@ export async function localModel(signal, progress) {
       const chunks = await client.createChatCompletion({
         messages: [{ role: 'user', content: prompt }],
         stream: true,
-        max_tokens: 90,
+        max_tokens: prompt.includes('Output code only') ? 500 : 90,
         temperature: 0,
         abortSignal: signal,
       })

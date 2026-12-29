@@ -146,6 +146,13 @@ function Changes({ repo, id, token }) {
               ? 'Same commit as last pass. Check environment or flaky tests.'
               : result.count + (result.count === 1 ? ' commit' : ' commits') + ' since last pass'}
           </summary>
+          {result.commits?.map((commit) => (
+            <div className="changedFile" key={commit.sha}>
+              <a href={commit.link} target="_blank" rel="noreferrer">
+                <code>{commit.sha.slice(0, 7)}</code> {commit.subject}
+              </a>
+            </div>
+          ))}
           {result.files.map((f) => (
             <div className="changedFile" key={f.path}>
               <strong>{f.kind}</strong> · {f.path} · {f.delta} changed lines

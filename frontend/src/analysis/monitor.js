@@ -143,6 +143,11 @@ export async function changes(repo, id, token, signal) {
   return {
     link,
     count: diff.total_commits,
+    commits: (diff.commits ?? []).slice(-10).map((entry) => ({
+      sha: entry.sha,
+      subject: (entry.commit?.message ?? '').split('\n')[0].slice(0, 120),
+      link: 'https://github.com/' + repoName(repo) + '/commit/' + entry.sha,
+    })),
     files: files.slice(0, 30).map((f) => ({
       path: f.filename,
       kind: /package(-lock)?\.json|requirements|\.lock$|pyproject|pom.xml|go\.mod/i.test(f.filename)
