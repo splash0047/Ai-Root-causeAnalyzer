@@ -5,6 +5,7 @@ import uuid
 import os
 import threading
 import json
+from .dependencies import dependency
 from .models import Incident, Event, Task, Setting
 from .signals import CODES, digest, envelope
 
@@ -72,9 +73,22 @@ def record(db, source, rows, delivery, *, commit=True):
     accepted = 0
     with lock:
         try:
-            for i, row in enumerate(rows):
-                uid = digest(f"{source}:{delivery}:{i}")
-                if db.get(Event, uid):
+            # Coordinate writers to a shared PostgreSQL database, including other processes.
+            if db.get_bind().dialect.name == "postgresql":
+                from sqlalchemy import text
+                db.execute(text("SELECT pg_advisory_xact_lock(7281031)"))
+            keys = [digest(f"{source}:{delivery}:{i}") for i in range(len(rows))]
+            known = set()
+            for offset in range(0, len(keys), 500):
+                known.update(
+                    uid
+                    for (uid,) in db.query(Event.uid).filter(
+                        Event.uid.in_(keys[offset : offset + 500])
+                    )
+                )
+            latest = {}
+            for uid, row in zip(keys, rows):
+                if uid in known:
                     continue
                 e = envelope(row)
                 service = e["service"]
@@ -88,12 +102,14 @@ def record(db, source, rows, delivery, *, commit=True):
                     prior = db.get(Setting, marker)
                     if not prior or prior.updated < e["at"]:
                         db.merge(Setting(name=marker, updated=e["at"], value=uid))
-                previous = (
-                    db.query(Incident)
-                    .filter_by(fingerprint=fingerprint)
-                    .order_by(Incident.last.desc())
-                    .first()
-                )
+                if fingerprint not in latest:
+                    latest[fingerprint] = (
+                        db.query(Incident)
+                        .filter_by(fingerprint=fingerprint)
+                        .order_by(Incident.last.desc())
+                        .first()
+                    )
+                previous = latest[fingerprint]
                 incident = None
                 if e["kind"] == "sample":
                     if source != "metrics":
@@ -168,6 +184,7 @@ def record(db, source, rows, delivery, *, commit=True):
                             last=e["at"],
                             data=e,
                         )
+                        latest[fingerprint] = incident
                         db.add(incident)
                         queue_notice(db, incident, "opened")
                 elif (
@@ -198,7 +215,7 @@ def record(db, source, rows, delivery, *, commit=True):
                     ids.append(incident.id)
                 db.flush()
                 accepted += 1
-            if commit:
+            if commit and accepted:
                 db.commit()
         except Exception:
             db.rollback()
@@ -276,16 +293,7 @@ def evidence(db, incident):
             .limit(500)
             if related(e) and abs(anchors[e.trace] - e.at) <= 300
         ]
-    upstream = next(
-        (
-            e
-            for e in trace
-            if e.at < anchors[e.trace]
-            and e.service != incident.service
-            and e.data["kind"] == "error"
-        ),
-        None,
-    )
+    upstream, anchor, path = dependency(observed, trace)
     history = (
         db.query(Incident)
         .filter(
@@ -309,8 +317,16 @@ def evidence(db, incident):
     if upstream:
         add(
             "upstream",
-            f"{upstream.service} signaled an error {round(anchors[upstream.trace] - upstream.at, 2)} s earlier on this trace.",
-            "Same trace",
+            f"{upstream.service} signaled an error {round(anchor.at - upstream.at, 2)} s earlier. "
+            + (
+                "Call path: " + " → ".join(e.service for e in path)
+                if path
+                else "Timing only. No verified span path."
+            ),
+            "Linked spans" if path else "Same trace",
+        )
+        hypotheses[-1].update(
+            event_id=upstream.uid, anchor_id=anchor.uid, path=[e.uid for e in path]
         )
     observed_errors = [e for e in observed if e.data["kind"] == "error"]
     signals = {}
@@ -323,6 +339,8 @@ def evidence(db, incident):
             f"Observed in {count} of the latest {len(observed_errors)} related failures.",
             "Repeated symptom" if count > 1 else "Single symptom",
         )
+    if upstream and not path and signals:
+        hypotheses.append(hypotheses.pop(0))
     if deployment:
         add(
             "release",
@@ -341,6 +359,7 @@ def evidence(db, incident):
     return {
         **brief(incident),
         "hypotheses": hypotheses,
+        "trace_basis": "linked" if path else "timing" if upstream else "unlinked",
         "history": [brief(h) for h in history],
         "timeline": [
             dict(

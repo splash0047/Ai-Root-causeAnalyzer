@@ -8,6 +8,8 @@ import time
 
 # Each rule includes a concrete check. Do not copy arbitrary log text to notifications.
 RULES = [
+    ("storage",r"^(?:Writable private volume not confirmed|Expected recovery volume has no snapshots|Snapshot read-back failed)","Storage verification failed","Check mount and backup visibility before writing."),
+    ("binary",r"push was rejected because it contains binary files","Remote rejected binary files","Deploy runtime sources only or use supported large-file storage."),
     (
         "pool",
         r"connection pool (?:exhausted|timeout)|too many connections|QueuePool limit|remaining connection slots",

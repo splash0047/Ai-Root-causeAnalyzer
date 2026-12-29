@@ -142,6 +142,8 @@ def receive(source, body, headers, db):
                     413, f"Split the batch into at most {limit} signals per request."
                 )
             rows.append(row)
+        # Release the connection used for authentication before waiting on the writer.
+        db.rollback()
         outcome = record(db, source, rows, delivery)
         if source in ("logs", "metrics", "traces") and not rows:
             db.merge(Setting(name="receipt-" + source, updated=time.time(), value="ok"))
@@ -414,8 +416,8 @@ def verify(db=Depends(get_db)):
     base = dict(trace=trace, environment="verification", key=trace)
     rows = [
         dict(base, service="checkout", at=now - 120, kind="deploy", release="v2"),
-        dict(base, service="storage", at=now - 8, message="connection pool exhausted"),
-        dict(base, service="checkout", at=now - 4, message="timed out"),
+        dict(base, service="storage", span="db", parent="request", at=now - 8, message="connection pool exhausted"),
+        dict(base, service="checkout", span="request", at=now - 4, message="timed out"),
     ]
     with lock:
         try:
