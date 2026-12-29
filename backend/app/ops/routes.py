@@ -262,6 +262,9 @@ def overview(request: Request, db=Depends(get_db)):
     config = db.get(Setting, "notifications")
     return {
         "actor": request.state.actor,
+        "uptime_probes": list(request.app.state.uptime_probes)
+        if request.state.actor["role"] == "owner"
+        else [],
         "members": [
             json.loads(m.value)
             for m in db.query(Setting).filter(Setting.name.like("member-%"))
