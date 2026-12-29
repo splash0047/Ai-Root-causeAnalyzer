@@ -4,6 +4,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source(none);
 @source './components/ui';
 @source './components/Diagnostics.jsx';
+@source './components/Monitor.jsx';
 @source './components/DataImport.jsx';
 @custom-variant dark (&:is(.dark *));
 @theme {
@@ -111,4 +112,118 @@ a[data-slot='button'] {
 }
 [data-slot='dialog-content'] {
   grid-template-columns: minmax(0, 1fr);
+}
+.monitorRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.monitorRow h2,
+.monitorRow h3,
+.incident strong {
+  margin-right: auto;
+}
+.monitor .connect {
+  margin: 20px 0 12px;
+}
+.connect input {
+  flex: 1;
+  min-width: 190px;
+}
+.monitor a:not([data-slot]) {
+  color: #1e53cd;
+  font-weight: 550;
+  text-underline-offset: 3px;
+}
+.credentials,
+.install {
+  padding: 18px;
+  background: #f4f8ff;
+  border: 1px solid #d7e4fa;
+  border-radius: 12px;
+  margin-top: 18px;
+}
+.credentials input {
+  margin-top: 8px;
+}
+.monitor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.monitor .singleRun,
+.monitor .feedTitle {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.monitor p + .monitorRow,
+.incident .monitorRow:last-child,
+.workflows {
+  margin-top: 16px;
+}
+.monitor .incident {
+  border: 1px solid var(--line);
+  border-left: 3px solid #db8029;
+  border-radius: 10px;
+  margin-top: 14px;
+  padding: 18px;
+}
+.incident h3 {
+  margin-top: 13px;
+}
+.incident p {
+  margin-top: 4px;
+}
+.monitorState,
+.privateTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #eff3fa;
+  color: #455d7b;
+}
+.monitorState.installed {
+  background: #dcf7ee;
+  color: #026c61;
+}
+.workflows {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 15px;
+}
+.workflows label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 560px) {
+  .connect input,
+  .connect button,
+  .monitorRow h2 {
+    flex-basis: 100%;
+  }
+  .monitorRow {
+    gap: 8px;
+  }
+  .credentials,
+  .install,
+  .monitor .incident {
+    padding: 13px;
+  }
+}
+.monitor .install code {
+  display: inline;
+  padding: 2px 4px;
+  word-break: break-word;
+}
+.monitor p.monitorRow {
+  display: block;
+}
+.monitor p.monitorRow svg {
+  vertical-align: middle;
+  margin-right: 4px;
 }

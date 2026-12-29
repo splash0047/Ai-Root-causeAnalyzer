@@ -20,7 +20,14 @@ export function publicURL(input) {
   return url
 }
 
-export async function download(url, signal) {
+export async function download(url, signal, token = '') {
+  const headers = { Accept: 'application/json' }
+  if (token) {
+    const target = new URL(url)
+    if (target.origin !== 'https://api.github.com' || !target.pathname.startsWith('/repos/'))
+      throw Error('GitHub access is restricted to the GitHub API.')
+    headers.Authorization = 'Bearer ' + token
+  }
   const timeout = AbortSignal.timeout(15000)
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
   try {
@@ -30,8 +37,16 @@ export async function download(url, signal) {
       redirect: 'error',
       cache: 'no-store',
       signal: combined,
-      headers: { Accept: 'application/json' },
+      headers,
     })
+    if (token && response.status === 401)
+      throw Error('GitHub rejected this token. Check its expiry or replace it.')
+    if (token && response.status === 404)
+      throw Error('Repository or run unavailable. Check the name and token access for this repository.')
+    if (token && response.status === 403)
+      throw Error(
+        'GitHub denied access. Check Actions read permission, organization approval and rate limits.',
+      )
     if (!response.ok)
       throw Error(`HTTP ${response.status}. Check public access, the URL and API rate limits.`)
     if (!response.body) throw Error('The endpoint returned no data.')
@@ -63,23 +78,22 @@ export async function download(url, signal) {
   }
 }
 
-async function readAPI(url, signal) {
-  const blob = await download(url, signal)
+export async function readAPI(url, signal, token) {
+  const blob = await download(url, signal, token)
   return JSON.parse(decode(await blob.arrayBuffer()))
 }
 
 export function runPath(input) {
   const url = publicURL(input.trim().split('#')[0])
   const match = url.pathname.match(/^\/([\w-]+\/[\w.-]+)\/actions\/runs\/(\d+)(?:\/job\/\d+)?\/?$/)
-  if (url.host !== 'github.com' || !match)
-    throw Error('Paste the URL of a public GitHub Actions run or job.')
+  if (url.host !== 'github.com' || !match) throw Error('Paste the URL of a GitHub Actions run or job.')
   return { repo: match[1], id: match[2] }
 }
 
-export async function inspectRun(input, signal) {
+export async function inspectRun(input, signal, token) {
   const { repo, id } = runPath(input)
   const base = 'https://api.github.com/repos/' + repo
-  const result = await readAPI(base + '/actions/runs/' + id + '/jobs?per_page=100', signal)
+  const result = await readAPI(base + '/actions/runs/' + id + '/jobs?per_page=100', signal, token)
   const jobs = result.jobs.map((job) => ({
     name: job.name,
     status: job.conclusion || job.status,
@@ -95,7 +109,11 @@ export async function inspectRun(input, signal) {
     failures.slice(0, 5).map(async (job) => {
       if (!job.check) return
       try {
-        const annotations = await readAPI(base + '/check-runs/' + job.check + '/annotations', signal)
+        const annotations = await readAPI(
+          base + '/check-runs/' + job.check + '/annotations',
+          signal,
+          token,
+        )
         job.annotation = annotations.find(
           (a) =>
             a.annotation_level === 'failure' && !/Process completed with exit code/i.test(a.message),

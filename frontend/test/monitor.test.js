@@ -81,3 +81,53 @@ test('identify the deployment fault and avoid inferring causes from cleanup or b
     'memory',
   )
 })
+
+import { readFileSync } from 'node:fs'
+import { combine, repoName, workflowFor, readRepository } from '../src/analysis/monitor.js'
+import { download } from '../src/analysis/sources.js'
+
+test('dashboard binds reports to the trusted workflow, default branch and exact failed attempt', () => {
+  const incident = [{ id: 101, run_attempt: 2 }]
+  const runs = [{ id: 1, event: 'workflow_run', conclusion: 'success', head_branch: 'main' }]
+  const artifact = { name: 'rootcause-v1-101-2-42-binary', workflow_run: { id: 1 } }
+  const join = (files) => combine(incident, runs, files, 'main')[0].report
+  assert.match(join([artifact]).title, /Binary files/)
+  assert.equal(join([{ ...artifact, expired: true }]), undefined)
+  assert.equal(join([{ ...artifact, workflow_run: { id: 9 } }]), undefined)
+  assert.equal(join([{ ...artifact, name: 'rootcause-v1-101-1-42-binary' }]), undefined)
+  assert.equal(combine(incident, runs, [artifact], 'dev')[0].report, undefined)
+})
+
+test('private session sends the credential exclusively to api.github.com', async (t) => {
+  const calls = []
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push(url)
+    assert.equal(init.redirect, 'error')
+    assert.equal(init.headers.Authorization, 'Bearer fixture-only')
+    assert.equal(new URL(url).origin, 'https://api.github.com')
+    return Response.json({ private: true, default_branch: 'main', workflows: [], workflow_runs: [] })
+  })
+  const value = await readRepository('team/repo', 'fixture-only')
+  assert.equal(value.private, true)
+  assert.doesNotMatch(JSON.stringify(value), /fixture-only/)
+  await assert.rejects(download('https://example.org/repos/team', null, 'fixture-only'), /restricted/)
+  assert.equal(calls.length, 3)
+  assert.throws(() => repoName('https://github.com.evil.invalid/a/b'))
+  assert.throws(() => repoName('team/..'))
+})
+
+test('install template matches deployed monitor and safely quotes selected workflow names', () => {
+  const template = readFileSync(new URL('../src/analysis/rootcause.yml', import.meta.url), 'utf8')
+  assert.equal(
+    template,
+    readFileSync(new URL('../../.github/workflows/rootcause.yml', import.meta.url), 'utf8'),
+  )
+  const names = ['Build "one"', 'Test: CI']
+  const yaml = workflowFor(template, names)
+  assert.ok(yaml.includes('workflows: ' + JSON.stringify(names)))
+  assert.match(yaml, /actions: read/)
+  assert.match(yaml, /Ai-Root-causeAnalyzer@[a-f0-9]{40}/)
+  assert.doesNotMatch(yaml, /checkout|secrets\./)
+  assert.throws(() => workflowFor(template, ['Rootcause monitor']))
+  assert.throws(() => workflowFor(template, ['${{ github.token }}']))
+})

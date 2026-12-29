@@ -12,7 +12,8 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from './ui/tabs'
 import { Input } from './ui/input'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
-import { inspectRun } from '../analysis/sources'
+import Monitor from './Monitor'
+import { inspectRun, runPath } from '../analysis/sources'
 import { inspectLog } from '../analysis/logs'
 
 const sample = `Traceback (most recent call last):
@@ -84,7 +85,7 @@ function LogReader() {
   )
 }
 
-function RunReader({ logs }) {
+function RunReader({ logs, token, connected }) {
   const [url, setURL] = useState('')
   const [run, setRun] = useState()
   const [busy, setBusy] = useState(false)
@@ -98,7 +99,9 @@ function RunReader({ logs }) {
     setRun(null)
     request.current = new AbortController()
     try {
-      setRun(await inspectRun(url, request.current.signal))
+      if (connected && runPath(url).repo.toLowerCase() !== connected.toLowerCase())
+        throw Error('Use a run from the connected repository, or disconnect to switch.')
+      setRun(await inspectRun(url, request.current.signal, token))
     } catch (e) {
       setError(e.message)
     } finally {
@@ -107,10 +110,11 @@ function RunReader({ logs }) {
   }
   return (
     <>
-      <h2>Inspect a GitHub Actions run</h2>
       <p>
-        Find failed jobs, steps and error annotations from a public repository. Requests go directly to
-        GitHub.
+        {connected
+          ? 'Use a run from ' + connected + '.'
+          : 'Paste a public run URL, or connect above for private access.'}{' '}
+        Annotations depend on GitHub permissions.
       </p>
       <form onSubmit={submit} className="flex max-sm:flex-col gap-3 my-5">
         <Input
@@ -133,7 +137,7 @@ function RunReader({ logs }) {
         </Button>
       </form>
       {error && <p role="alert">{error}</p>}
-      {run ? (
+      {run && (
         <div aria-live="polite">
           <h3>
             {run.repo} · {run.workflow} #{run.id}
@@ -165,7 +169,7 @@ function RunReader({ logs }) {
               ) : (
                 <p>
                   {job.unavailable ? 'Annotations unavailable.' : 'No specific error annotation loaded.'}{' '}
-                  Copy the failing section from the job log for local analysis.
+                  Check the monitor report for automatic analysis.
                 </p>
               )}
               <div className="flex gap-3 flex-wrap mt-4">
@@ -193,14 +197,6 @@ function RunReader({ logs }) {
               </div>
             ))}
         </div>
-      ) : (
-        <p>
-          For private builds, use{' '}
-          <button className="plain logLink" onClick={logs}>
-            Error logs
-          </button>{' '}
-          with a sanitized excerpt.
-        </p>
       )}
     </>
   )
@@ -228,7 +224,11 @@ export default function Diagnostics({ children }) {
         {children}
       </TabsContent>
       <TabsContent value="github" forceMount hidden={tab !== 'github'} className="workspace diagnostic">
-        <RunReader logs={() => setTab('logs')} />
+        <Monitor>
+          {(token, connected) => (
+            <RunReader token={token} connected={connected} logs={() => setTab('logs')} />
+          )}
+        </Monitor>
       </TabsContent>
       <TabsContent value="logs" forceMount hidden={tab !== 'logs'} className="workspace diagnostic">
         <LogReader />
