@@ -1,0 +1,15 @@
+name: Rootcause failure monitor
+description: Inspect failed Actions jobs and report probable causes without publishing raw logs
+inputs:
+  token:
+    description: Short-lived repository token with Actions read access
+    default: ${{ github.token }}
+  run-id:
+    description: Run ID for manual analysis. Defaults to the triggering run or the latest failure.
+    required: false
+outputs:
+  artifact:
+    description: Safe report name. Empty if no failed runs were found.
+runs:
+  using: node24
+  main: monitor/index.mjs
