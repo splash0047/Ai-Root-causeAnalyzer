@@ -27,7 +27,7 @@ class RequestGuard:
             and scope["path"].startswith(("/hooks/", "/v1/"))
             and (
                 scope["path"].count("/") == 2
-                or scope["path"] == "/hooks/slack/commands"
+                or scope["path"] in ("/hooks/slack/commands", "/hooks/teams/commands")
             )
         )
         login = scope["method"] == "POST" and scope["path"] in (

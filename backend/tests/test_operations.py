@@ -753,3 +753,48 @@ def test_branch_ranking(admin, case):
     else:
         assert report["trace_basis"] == "unlinked"
         assert top["code"] == "timeout"
+
+
+def test_teams_queries_are_scoped_to_sender_and_channel(admin, monkeypatch):
+    import base64
+
+    user = "fixture"
+    signing = b"example-teams-signing-secret"
+    monkeypatch.setenv("TEAMS_SIGNING_KEY", base64.b64encode(signing).decode())
+    monkeypatch.setenv("TEAMS_USER_IDS", user)
+    for key in ("tenant", "team", "channel"):
+        monkeypatch.setenv("TEAMS_" + key.upper() + "_ID", key)
+    url = "/hooks/teams/commands"
+    client = TestClient(app)
+    assert client.post(url, json={}).status_code == 401
+
+    def post(query, channel="channel", age=0):
+        body = json.dumps(
+            {
+                "type": "message",
+                "text": "<at>RCA</at> " + query,
+                "timestamp": time.time() - age,
+                "from": {"aadObjectId": user},
+                "channelData": {
+                    "tenant": {"id": "tenant"},
+                    "team": {"id": "team"},
+                    "channel": {"id": channel},
+                },
+            }
+        ).encode()
+        sig = base64.b64encode(hmac.digest(signing, body, "sha256")).decode()
+        return client.post(url, content=body, headers={"Authorization": "HMAC " + sig})
+
+    assert post("open", "other").status_code == 401
+    assert post("open", age=420).status_code == 401
+    assert post("open").json()["text"] == "No open incidents."
+    result = admin.post(
+        "/hooks/events",
+        headers=credential(admin, "events"),
+        json={"service": "orders", "message": "OOMKilled private sample"},
+    )
+    ident = result.json()["incidents"][0]
+    assert ident in post("open").json()["text"]
+    assert "Memory exhausted" in post("why " + ident).json()["text"]
+    assert "UTC" in post("timeline " + ident).json()["text"]
+    assert "private sample" not in post("next " + ident).json()["text"]

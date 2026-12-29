@@ -416,7 +416,14 @@ def verify(db=Depends(get_db)):
     base = dict(trace=trace, environment="verification", key=trace)
     rows = [
         dict(base, service="checkout", at=now - 120, kind="deploy", release="v2"),
-        dict(base, service="storage", span="db", parent="request", at=now - 8, message="connection pool exhausted"),
+        dict(
+            base,
+            service="storage",
+            span="db",
+            parent="request",
+            at=now - 8,
+            message="connection pool exhausted",
+        ),
         dict(base, service="checkout", span="request", at=now - 4, message="timed out"),
     ]
     with lock:
@@ -513,7 +520,7 @@ def check_source(source: str, db=Depends(get_db)):
 @router.post("/hooks/slack/commands")
 async def slack(request: Request, db=Depends(get_db)):
     from urllib.parse import parse_qs
-    from .github import SITE
+    from .chat import reply
 
     secret = os.getenv("SLACK_SIGNING_SECRET", "")
     stamp = request.headers.get("x-slack-request-timestamp", "")
@@ -546,22 +553,57 @@ async def slack(request: Request, db=Depends(get_db)):
     ):
         reject()
     query = args.get("text", [""])[0].strip()
-    if query in ("", "open"):
-        rows = (
-            db.query(Incident)
-            .filter(Incident.closed.is_(None))
-            .order_by(Incident.last.desc())
-            .limit(5)
-        )
-        text = (
-            "\n".join(f"{r.service} · {brief(r)['title']} · {r.id}" for r in rows)
-            or "No open incidents."
-        )
-    else:
-        target = db.get(Incident, query)
-        if not target:
-            text = "Use /rootcause open or /rootcause followed by an incident ID."
-        else:
-            lead = evidence(db, target)["hypotheses"][0]
-            text = f"{target.service} · {target.state}\n{lead['title']} · {lead['check']}\n{SITE}#incidents/{target.id}"
-    return {"response_type": "ephemeral", "text": text}
+    from starlette.concurrency import run_in_threadpool
+
+    return {
+        "response_type": "ephemeral",
+        "text": await run_in_threadpool(reply, db, query),
+    }
+
+
+@router.post("/hooks/teams/commands")
+async def teams(request: Request, db=Depends(get_db)):
+    """Teams outgoing webhook scoped to one tenant, team and channel."""
+    import base64
+    import re
+    from .chat import reply
+    from .signals import stamp
+    from starlette.concurrency import run_in_threadpool
+
+    body = await request.body()
+    try:
+        key = base64.b64decode(os.getenv("TEAMS_SIGNING_KEY", ""), validate=True)
+        signature = base64.b64encode(hmac.digest(key, body, "sha256"))
+        supplied = request.headers.get("authorization", "").split()
+        if (
+            len(key) < 16
+            or len(supplied) != 2
+            or supplied[0].lower() != "hmac"
+            or not secrets.compare_digest(signature, supplied[1].encode())
+        ):
+            reject()
+        msg = json.loads(body)
+        data = msg["channelData"]
+        ids = {
+            "TEAMS_TENANT_ID": data["tenant"]["id"],
+            "TEAMS_TEAM_ID": data["team"]["id"],
+            "TEAMS_CHANNEL_ID": data["channel"]["id"],
+        }
+        user = msg["from"]["aadObjectId"]
+        if (
+            any(not v or v != os.getenv(k) for k, v in ids.items())
+            or not user
+            or user not in os.getenv("TEAMS_USER_IDS", "").split(",")
+            or msg["type"] != "message"
+            or not msg["timestamp"]
+            or not abs(stamp(msg["timestamp"]) - time.time()) <= 300
+        ):
+            reject()
+        query = re.sub(r"^\s*<at>[^<]*</at>\s*", "", msg["text"], flags=re.I).strip()
+    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        reject()
+    return {
+        "type": "message",
+        "textFormat": "plain",
+        "text": await run_in_threadpool(reply, db, query),
+    }

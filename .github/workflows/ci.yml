@@ -11,6 +11,17 @@ permissions:
 
 jobs:
   backend-tests:
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: rootcause_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
@@ -39,6 +50,11 @@ jobs:
 
     - name: Evaluate controlled incidents and recovery
       run: python backend/scripts/evaluate_incidents.py
+
+    - name: Check concurrent SQLite restore and PostgreSQL retries
+      run: |
+        python backend/scripts/check_ingestion.py
+        python backend/scripts/check_postgres.py
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -72,6 +88,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+    - name: Check workspace isolation configuration and offline repair runner
+      env:
+        RCA_API_KEY: fixture-only
+        RCA_VAULT_KEY: fixture-only
+        RCA_DB_PASSWORD: fixture
+        RCA_FRONTEND_PORT: 5199
+        RCA_BACKEND_PORT: 8099
+      run: |
+        docker compose -p sample -f compose.workspace.yml config -q
+        mkdir -p "$RUNNER_TEMP/fixture/repair-tests"
+        echo 'import assert from "node:assert/strict"; assert.equal(process.getuid(),65534); assert.equal(process.env.GITHUB_TOKEN,undefined)' > "$RUNNER_TEMP/fixture/repair-tests/example.test.mjs"
+        bash monitor/sandbox.sh "$RUNNER_TEMP/fixture"
     - name: Build and launch the documented demo
       run: docker compose up -d --build
     - name: Verify trained model is available
