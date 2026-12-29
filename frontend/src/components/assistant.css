@@ -1,0 +1,445 @@
+.askPage,
+.askGrid,
+.inlineAssistant {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.askPage > .opsRow {
+  margin-top: 0;
+}
+.casePicker,
+.quick,
+.refList,
+.chatTop,
+.message,
+.traceLinks div,
+.evidencePane h3,
+.modelControl small {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.casePicker,
+.quick,
+.refList {
+  flex-wrap: wrap;
+}
+.casePicker {
+  margin: 24px 0 16px;
+}
+.casePicker span,
+.chatTop small,
+.modelControl,
+.modelControl button.plain {
+  font-size: 12px;
+  color: var(--muted);
+}
+.casePicker span {
+  font-weight: 600;
+  margin-right: 8px;
+}
+.casePicker button,
+.quick button,
+.refList button {
+  min-height: 30px;
+  padding: 6px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  color: #325078;
+}
+.casePicker button[aria-pressed='true'] {
+  background: #17396a;
+  border-color: #17396a;
+  color: white;
+}
+.askGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(250px, 1fr);
+  gap: 18px;
+  margin: 16px 0;
+}
+.chatPane,
+.evidencePane {
+  border-radius: 17px;
+  border: 1px solid var(--line);
+  background: white;
+  box-shadow: 0 4px 18px #163c7206;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.chatTop,
+.evidencePane h3 {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 22px;
+  min-height: 60px;
+  font-size: 14px;
+}
+.chatTop button,
+.evidencePane h3 small {
+  margin-left: auto;
+}
+.modeDot {
+  width: 8px;
+  height: 8px;
+  background: #009781;
+  border-radius: 50%;
+}
+.messages {
+  height: clamp(265px, 37vh, 480px);
+  overflow: auto;
+  padding: 22px;
+  flex-grow: 1;
+  scrollbar-width: thin;
+}
+.message {
+  align-items: flex-start;
+  gap: 13px;
+  line-height: 1.6;
+}
+.message p {
+  margin: 3px 0;
+  color: #3b5170;
+}
+.askMark {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #e8efff;
+  color: #1953c9;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.question {
+  background: #184ec7;
+  color: white;
+  width: fit-content;
+  max-width: 88%;
+  margin: 20px 0 20px auto;
+  padding: 11px 15px;
+  border-radius: 14px 14px 3px 14px;
+  line-height: 1.5;
+}
+.chatText {
+  white-space: pre-wrap;
+}
+.refList {
+  margin-top: 9px;
+  gap: 6px;
+}
+.refList button,
+.evidenceRow > b {
+  background: #eaf1ff;
+  color: #1c4cb0;
+  border: none;
+  font: 600 11px var(--mono);
+  min-height: 0;
+  border-radius: 5px;
+  padding: 4px 7px;
+}
+.composer {
+  padding: 0 18px 8px;
+}
+.quick {
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+.composer form {
+  display: flex;
+  align-items: center;
+  border: 1px solid #b8c9e2;
+  border-radius: 12px;
+  padding: 10px;
+  gap: 8px;
+}
+.composer form:focus-within {
+  outline: 2px solid #81a6ea;
+}
+.composer form textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  resize: none;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+  padding: 4px;
+  border: none;
+  outline: none;
+}
+.composer form button {
+  padding: 0;
+  min-height: 36px;
+  width: 36px;
+  background: #184ec7;
+  color: white;
+  border: none;
+  border-radius: 10px;
+}
+.composer form button:disabled {
+  background: #9aafcf;
+}
+.modelControl {
+  padding: 9px 4px 4px;
+}
+.modelControl small {
+  font-size: 12px;
+}
+.modelHint {
+  border-left: 3px solid #8eb1fc;
+  padding-left: 12px;
+  margin-top: 15px;
+  font-size: 13px;
+}
+.traceLinks {
+  margin: 14px 18px 0;
+}
+.traceLinks div {
+  border-radius: 9px;
+  background: #edfaf8;
+  color: #126556;
+  font-size: 13px;
+  padding: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.recordList {
+  overflow: auto;
+  max-height: 440px;
+  flex: 1;
+}
+.evidenceRow {
+  display: flex;
+  padding: 16px 18px;
+  gap: 12px;
+  align-items: flex-start;
+  border-bottom: 1px solid var(--line);
+}
+.evidenceRow p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.evidenceRow.chosen {
+  background: #f0f5ff;
+  box-shadow: inset 3px 0 #235ae2;
+}
+.evidencePane > button {
+  margin: 18px;
+}
+.inlineAssistant {
+  margin-top: 14px;
+}
+.top {
+  gap: 28px;
+}
+nav {
+  gap: 18px;
+}
+@media (max-width: 980px) {
+  .top {
+    gap: 14px;
+  }
+  nav {
+    gap: 12px;
+  }
+  nav .lucide {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  .askGrid {
+    grid-template-columns: 100%;
+  }
+  .recordList {
+    flex: auto;
+  }
+  .chatTop,
+  .messages,
+  .composer {
+    padding-inline: 14px;
+  }
+  .chatTop small {
+    display: none;
+  }
+  .top {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    gap: 6px;
+  }
+  nav {
+    width: 100%;
+    order: 3;
+    overflow-x: auto;
+    white-space: nowrap;
+    height: 48px;
+    gap: 15px;
+  }
+  nav button.plain {
+    flex-shrink: 0;
+    font-size: 13px;
+  }
+}
+.tryAsk {
+  color: #174fc7;
+  background: #eaf1ff;
+  border-color: #ccdcff;
+  flex-shrink: 0;
+}
+@media (max-width: 780px) {
+  .hero {
+    flex-wrap: wrap;
+  }
+  .tryAsk {
+    margin-top: 4px;
+  }
+}
+.evidenceRow > b {
+  flex: none;
+  white-space: nowrap;
+}
+.modelControl {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+.modelControl .portable {
+  color: #184ec7;
+}
+html.night {
+  color-scheme: dark;
+  --muted: #b0c3dd;
+  --line: #324462;
+  --color-background: #192b44;
+  --color-foreground: #edf4ff;
+  --color-secondary: #223f65;
+  --color-secondary-foreground: #b4d2ff;
+  --color-accent: #29466d;
+  --color-accent-foreground: #d7e8ff;
+  --color-muted: #142641;
+  --color-muted-foreground: #c9daf0;
+  --color-input: #3c5574;
+}
+.night body {
+  background: #0e1a2b;
+  color: #edf4ff;
+}
+.night
+  :is(
+    .opsBlock,
+    .opsMetrics,
+    .chatPane,
+    .evidencePane,
+    .sourceCard,
+    .lead,
+    .queueEmpty,
+    .plan,
+    .incidentLink,
+    .upload,
+    .workspace,
+    .saved,
+    .example,
+    .examples button,
+    .metrics,
+    .summary,
+    .finding,
+    .lab section,
+    .filters,
+    .empty,
+    dialog,
+    .install,
+    .diagnostic,
+    .changeReview,
+    .feed,
+    .job,
+    .monitor article,
+    .labels,
+    .zone,
+    .statusPill,
+    .modelHint,
+    .message p,
+    .monitorState,
+    .toggle,
+    .groupNote
+  ) {
+  background: #192b44;
+  color: #d7e5f8;
+  border-color: var(--line);
+}
+.night
+  :is(
+    .metrics b,
+    .opsMetrics b,
+    .evidence b,
+    .columns strong,
+    .summary b,
+    .fileType,
+    .diagnosis h3,
+    .opsTabs button,
+    .sourceTabs button,
+    .evidenceRow p,
+    .statusPill,
+    .modelControl button.plain,
+    .job,
+    .opsBlock small,
+    .service small,
+    .incidentLink small,
+    .incidentTimeline time,
+    .count,
+    .refList button,
+    .tryAsk
+  ) {
+  color: #bcdaff;
+}
+.night
+  :is(
+    .diagnosis,
+    .evidenceRow.chosen,
+    .askMark,
+    .refList button,
+    .casePicker button[aria-pressed='true'],
+    .quick button,
+    .tryAsk,
+    .traceLinks div,
+    .evidenceRow > b,
+    .sourceTabs [data-state='active']
+  ) {
+  background: #223c61;
+  color: #dcecff;
+}
+.night
+  button:not(
+    .plain,
+    [data-slot],
+    .primary,
+    .sourceCard,
+    .incidentLink,
+    .opsTabs button,
+    .quick button,
+    .tryAsk,
+    .refList button,
+    .casePicker button[aria-pressed='true']
+  ),
+.night :is(input:not([type='checkbox']), select, textarea:not(.composer textarea)) {
+  background: #15273e;
+  color: #d1e5ff;
+  border-color: #475e7c;
+}
+.night :is(a, .opsTabs [aria-pressed='true']) {
+  color: #90c1ff;
+}
+.night .opsTabs button {
+  background: none;
+}
+.night button:hover:not(:disabled) {
+  background: #254a79;
+  color: white;
+}
+.night header {
+  border-bottom: 1px solid var(--line);
+}

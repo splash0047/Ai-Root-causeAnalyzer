@@ -1,3 +1,4 @@
+import { InlineAssistant } from './Assistant'
 import { useState } from 'react'
 import { ArrowLeft, Download, ClipboardCopy } from 'lucide-react'
 import { Button } from './ui/button'
@@ -34,6 +35,7 @@ export default function Incident({ item, back, save, perform, preview, explain }
           Export plan
         </Button>
       </div>
+      <InlineAssistant item={item} />
       {preview && (
         <p className="notice">
           Verification exercise · These three events were rolled back. {item.duplicates} duplicate

@@ -101,7 +101,7 @@ function Upload({ index, file, setFile, busy, picker, invalid, onImport }) {
   )
 }
 
-export default function Investigate({ open, help, active }) {
+export default function Investigate({ open, help, active, ask }) {
   const [files, setFiles] = useState([null, null])
   const [selected, setMapping] = useState(null)
   const baselinePicker = useRef(null)
@@ -182,7 +182,9 @@ export default function Investigate({ open, help, active }) {
           <h1>Investigate a failure</h1>
           <p>Compare model inputs, trace a failed build or inspect an error log.</p>
         </div>
-        <img src="./distributions.svg" className="signal" alt="" />
+        <button className="tryAsk" onClick={ask}>
+          Try a sample incident <ArrowRight />
+        </button>
       </div>
       <Diagnostics>
         <section className="workspace">

@@ -13,6 +13,8 @@ import { Input } from './ui/input'
 import { Button } from './ui/button'
 import { Textarea } from './ui/textarea'
 import Monitor from './Monitor'
+import { InlineAssistant } from './Assistant'
+import { singleFinding } from '../analysis/assistant'
 import { inspectRun, runPath } from '../analysis/sources'
 import { inspectLog } from '../analysis/logs'
 
@@ -79,6 +81,15 @@ function LogReader() {
           <p>
             <strong>Next check</strong> · {result.advice}
           </p>
+          <InlineAssistant
+            item={singleFinding(
+              'Application log',
+              result.title,
+              'Line ' + result.line + ' · ' + result.title,
+              result.advice,
+              result.frame,
+            )}
+          />
           {result.alternatives.map((item) => (
             <p key={item.code}>
               Also check {item.title} · line {item.line} · {item.evidence}
