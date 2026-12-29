@@ -51,6 +51,22 @@ def queue_notice(db, incident, state):
         )
 
 
+def revision(row):
+    return digest(
+        json.dumps(
+            [
+                row.id,
+                row.owner,
+                row.state,
+                row.resolution,
+                row.closed,
+                row.verified,
+                row.data.get("edit_id"),
+            ]
+        )
+    )
+
+
 def record(db, source, rows, delivery, *, commit=True):
     ids = []
     accepted = 0
@@ -66,6 +82,12 @@ def record(db, source, rows, delivery, *, commit=True):
                     e["codes"][0] if e["codes"] else e["component"] or source
                 )
                 fingerprint = digest(json.dumps([service, e["environment"], identity]))
+                # Save watermarks even if an earlier failure has yet to arrive.
+                marker = "closed-" + fingerprint
+                if e["kind"] == "recovery" and e["key"]:
+                    prior = db.get(Setting, marker)
+                    if not prior or prior.updated < e["at"]:
+                        db.merge(Setting(name=marker, updated=e["at"], value=uid))
                 previous = (
                     db.query(Incident)
                     .filter_by(fingerprint=fingerprint)
@@ -73,7 +95,48 @@ def record(db, source, rows, delivery, *, commit=True):
                     .first()
                 )
                 incident = None
+                if e["kind"] == "sample":
+                    if source != "metrics":
+                        raise ValueError("Unexpected sample")
+                    if (
+                        previous
+                        and not previous.closed
+                        and e["at"]
+                        > max(previous.last, previous.data.get("sample_at", 0))
+                    ):
+                        streak = (
+                            previous.data.get("healthy_count", 0) + 1
+                            if e["healthy"]
+                            else 0
+                        )
+                        previous.data = {
+                            **previous.data,
+                            "healthy_count": streak,
+                            "sample_at": e["at"],
+                        }
+                        if streak >= 3:
+                            e["kind"] = "recovery"
                 if e["kind"] == "error":
+                    watermark = db.get(Setting, marker) if e["key"] else None
+                    if (
+                        watermark
+                        and e["at"] <= watermark.updated
+                        and (not previous or previous.opened > e["at"])
+                    ):
+                        # This observation belongs to an already recovered interval.
+                        db.add(
+                            Event(
+                                uid=uid,
+                                source=source,
+                                service=service,
+                                trace=e["trace"],
+                                at=e["at"],
+                                data=e,
+                            )
+                        )
+                        db.flush()
+                        accepted += 1
+                        continue
                     if previous and previous.closed and previous.closed >= e["at"]:
                         incident = previous
                     elif previous and not previous.closed:
@@ -81,6 +144,14 @@ def record(db, source, rows, delivery, *, commit=True):
                         incident.last = max(incident.last, e["at"])
                         incident.opened = min(incident.opened, e["at"])
                         incident.count += 1
+                        if e["codes"] and not incident.data["codes"]:
+                            incident.data = {**incident.data, "codes": e["codes"]}
+                        if e["metric"] and e["at"] >= incident.data.get("sample_at", 0):
+                            incident.data = {
+                                **incident.data,
+                                "healthy_count": 0,
+                                "sample_at": e["at"],
+                            }
                         if (
                             e["severity"] == "critical"
                             and incident.severity != "critical"
@@ -110,7 +181,7 @@ def record(db, source, rows, delivery, *, commit=True):
                     incident.closed = e["at"]
                     incident.state = "resolved"
                     incident.verified = 1
-                    incident.resolution = ""
+                    incident.data = {**incident.data, "auto_recovery": True}
                     queue_notice(db, incident, "resolved")
                 db.add(
                     Event(
@@ -144,6 +215,7 @@ def brief(row):
     code = next(iter(data["codes"]), "unknown")
     return dict(
         id=row.id,
+        revision=revision(row),
         service=row.service,
         environment=data["environment"],
         title=CODES[code][0],
@@ -186,22 +258,29 @@ def evidence(db, incident):
         (e for e in deploys if related(e) and e.data["kind"] == "deploy"), None
     )
     trace = []
-    if data["trace"]:
+    anchors = {}
+    for evt in observed:
+        if evt.trace and evt.data["kind"] == "error":
+            anchors.setdefault(evt.trace, evt.at)
+    if anchors:
         trace = [
             e
             for e in db.query(Event)
             .filter(
-                Event.trace == data["trace"], Event.at.between(start - 300, start + 300)
+                Event.trace.in_(anchors),
+                Event.at.between(
+                    min(anchors.values()) - 300, max(anchors.values()) + 300
+                ),
             )
-            .order_by(Event.at)
-            .limit(100)
-            if related(e)
+            .order_by(Event.at.desc())
+            .limit(500)
+            if related(e) and abs(anchors[e.trace] - e.at) <= 300
         ]
     upstream = next(
         (
             e
             for e in trace
-            if e.at < start
+            if e.at < anchors[e.trace]
             and e.service != incident.service
             and e.data["kind"] == "error"
         ),
@@ -230,17 +309,18 @@ def evidence(db, incident):
     if upstream:
         add(
             "upstream",
-            f"{upstream.service} signaled an error {round(start - upstream.at, 2)} s earlier on this trace.",
+            f"{upstream.service} signaled an error {round(anchors[upstream.trace] - upstream.at, 2)} s earlier on this trace.",
             "Same trace",
         )
+    observed_errors = [e for e in observed if e.data["kind"] == "error"]
     signals = {}
-    for e in observed:
+    for e in observed_errors:
         for c in e.data["codes"]:
             signals[c] = signals.get(c, 0) + 1
     for code, count in sorted(signals.items(), key=lambda x: -x[1])[:3]:
         add(
             code,
-            f"Observed in {count} of the latest {len(observed)} related events.",
+            f"Observed in {count} of the latest {len(observed_errors)} related failures.",
             "Repeated symptom" if count > 1 else "Single symptom",
         )
     if deployment:
@@ -264,6 +344,11 @@ def evidence(db, incident):
         "history": [brief(h) for h in history],
         "timeline": [
             dict(
+                id=e.uid,
+                trace=e.trace,
+                span=e.data.get("span"),
+                parent=e.data.get("parent"),
+                change=e.data.get("change"),
                 at=e.at,
                 service=e.service,
                 source=e.source,
@@ -279,6 +364,6 @@ def evidence(db, incident):
             )
             for e in sorted(timeline.values(), key=lambda e: e.at)
         ],
-        "trace": data["trace"],
+        "trace": upstream.trace if upstream else data["trace"],
         "release": data["release"],
     }

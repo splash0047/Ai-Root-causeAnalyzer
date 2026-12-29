@@ -205,7 +205,7 @@ def envelope(row):
     if not service:
         raise ValueError("Missing service")
     kind = row.get("kind", "error")
-    if kind not in ("error", "recovery", "deploy"):
+    if kind not in ("error", "recovery", "deploy", "sample"):
         raise ValueError("Invalid event type")
     at = stamp(row.get("at"))
     if not 0 < at <= time.time() + 300:
@@ -218,7 +218,10 @@ def envelope(row):
         at=at,
         kind=kind,
         codes=codes,
-        trace=tag(row.get("trace")),
+        trace=tag(row.get("trace"))[:100],
+        span=tag(row.get("span")),
+        parent=tag(row.get("parent")),
+        healthy=row.get("healthy") is True,
         environment=tag(row.get("environment"), "production"),
         release=tag(row.get("release")),
         component=tag(row.get("component")),
@@ -264,6 +267,16 @@ def otlp(source, payload):
                         value = float(point.get("asDouble", point.get("asInt")))
                         if not 0 <= value <= 1:
                             raise ValueError("Expected a ratio")
+                        if value < threshold:
+                            yield dict(
+                                **base,
+                                kind="sample",
+                                metric=name,
+                                key=name,
+                                value=value,
+                                at=point.get("timeUnixNano"),
+                                healthy=value < threshold * 0.9,
+                            )
                         if value >= threshold:
                             yield dict(
                                 **base,
@@ -306,6 +319,8 @@ def otlp(source, payload):
                     **base,
                     message=" ".join(map(str, messages)),
                     trace=item.get("traceId"),
+                    span=item.get("spanId"),
+                    parent=item.get("parentSpanId"),
                     at=item.get("timeUnixNano") or item.get("endTimeUnixNano"),
                     component=fields.get("code.file.path")
                     or fields.get("code.filepath"),

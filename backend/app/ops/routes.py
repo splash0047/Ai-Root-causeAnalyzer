@@ -13,7 +13,7 @@ from typing import Literal
 from app.config import settings
 from app.database import get_db
 from .models import Event, Incident, Setting, Task
-from .engine import lock, record, brief, evidence, channels, queue_notice
+from .engine import lock, record, brief, evidence, channels, queue_notice, revision
 from .signals import SOURCES, normalize, digest
 from .github import app_config, save, load, router as github_router
 
@@ -126,8 +126,11 @@ def receive(source, body, headers, db):
             return github_event(db, p, headers, delivery)
         rows = []
         for row in normalize(source, p):
-            if len(rows) >= 250:
-                raise HTTPException(413, "Submit at most 250 signals at once.")
+            limit = 2048 if source in ("logs", "traces", "metrics") else 250
+            if len(rows) >= limit:
+                raise HTTPException(
+                    413, f"Split the batch into at most {limit} signals per request."
+                )
             rows.append(row)
         outcome = record(db, source, rows, delivery)
         if source in ("logs", "traces", "metrics"):
@@ -259,7 +262,11 @@ def overview(db=Depends(get_db)):
         "policy": json.loads(config.value)
         if config
         else Policy(channels=[]).model_dump(),
-        "queue": db.query(Task).count(),
+        "queue": db.query(Task).filter(Task.attempts < 4).count(),
+        "dead": [
+            dict(id=t.id, kind=t.kind)
+            for t in db.query(Task).filter(Task.attempts >= 4).limit(20)
+        ],
         "failed": db.query(Task).filter(Task.attempts >= 4).count(),
     }
 
@@ -276,7 +283,21 @@ def detail(ident: str, db=Depends(get_db)):
     return evidence(db, lookup(db, ident))
 
 
+@router.post("/ops/tasks/{task_id}/retry")
+def retry(task_id: str, db=Depends(get_db)):
+    count = (
+        db.query(Task)
+        .filter(Task.id == task_id, Task.attempts >= 4, Task.due <= time.time())
+        .update({Task.attempts: 0, Task.due: time.time()})
+    )
+    if not count:
+        raise HTTPException(409, "Job still running or already retried.")
+    db.commit()
+    return {"queued": True}
+
+
 class Edit(BaseModel):
+    revision: str
     owner: str = Field("", max_length=100)
     state: Literal["open", "investigating", "resolved"]
     resolution: str = Field("", max_length=600)
@@ -291,6 +312,10 @@ def edit(ident: str, body: Edit, db=Depends(get_db)):
         )
     with lock:
         row = lookup(db, ident)
+        if body.revision != revision(row):
+            raise HTTPException(
+                409, "This incident changed. Refresh the incident before saving."
+            )
         if (
             row.closed
             and body.state != "resolved"
@@ -299,6 +324,33 @@ def edit(ident: str, body: Edit, db=Depends(get_db)):
             .count()
         ):
             raise HTTPException(409, "A newer incident is active.")
+        from .signals import envelope
+
+        event_id = secrets.token_hex(24)
+        change = dict(
+            before={
+                "state": row.state,
+                "owner": row.owner,
+                "resolution": row.resolution,
+            },
+            state=body.state,
+            owner=body.owner.strip(),
+            resolution=body.resolution.strip(),
+            verified=body.verified,
+        )
+        row.data = {**row.data, "edit_id": event_id, "auto_recovery": False}
+        note = envelope(dict(service=row.service, environment=row.data["environment"]))
+        db.add(
+            Event(
+                uid=event_id,
+                source="operator",
+                incident=ident,
+                service=row.service,
+                trace="",
+                at=note["at"],
+                data={**note, "kind": "edit", "change": change},
+            )
+        )
         row.owner = body.owner.strip()
         row.resolution = body.resolution.strip()
         row.verified = int(body.verified)

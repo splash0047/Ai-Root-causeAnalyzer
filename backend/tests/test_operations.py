@@ -105,6 +105,7 @@ def test_timeline_recovery_and_prior_fix(admin):
             json={
                 "state": "resolved",
                 "verified": True,
+                "revision": data["revision"],
                 "resolution": "Removed leaked connections",
             },
         ).status_code
@@ -379,3 +380,118 @@ def test_private_fields_never_enter_explanation(admin, monkeypatch):
     )
     assert admin.post(path).json() == {"explanation": "Check memory"}
     assert seen == [("Memory exhausted", "Single symptom")]
+
+
+def test_stale_edit_and_out_of_order_recovery(admin):
+    h = credential(admin, "events")
+    now = time.time()
+
+    def emit(at, kind):
+        return admin.post(
+            "/hooks/events",
+            headers=h,
+            json=dict(service="orders", key="k", kind=kind, at=now + at),
+        ).json()
+
+    emit(-10, "recovery")
+    emit(-20, "error")
+    assert admin.get("/ops/overview").json()["open"] == 0
+    path = "/ops/incidents/" + emit(-7, "error")["incidents"][0]
+    old = admin.get(path).json()
+    changed = admin.post(
+        path,
+        json=dict(
+            revision=old["revision"],
+            state="investigating",
+            resolution="Reverted deploy",
+        ),
+    ).json()
+    emit(-2, "recovery")
+    final = admin.get(path).json()
+    assert final["resolution"] == "Reverted deploy" and final["verified"]
+    assert any(e["change"] for e in final["timeline"])
+    assert (
+        admin.post(
+            path, json=dict(revision=changed["revision"], state="open")
+        ).status_code
+        == 409
+    )
+
+
+def test_later_trace_and_cause(admin):
+    h = credential(admin, "events")
+    now = time.time()
+    rows = [
+        dict(service="cart", trace="one", at=now - 50, key="slow", message="HTTP 502"),
+        dict(service="db", trace="two", at=now - 20, message="too many connections"),
+        dict(service="cart", trace="two", at=now - 15, key="slow", message="timed out"),
+    ]
+    ids = admin.post("/hooks/events", headers=h, json={"events": rows}).json()[
+        "incidents"
+    ]
+    d = admin.get("/ops/incidents/" + ids[0]).json()
+    assert d["trace"] == "two" and d["hypotheses"][0]["code"] == "upstream"
+    assert d["title"] != "Cause undetermined"
+
+
+def test_otlp_large_batch_and_sustained_recovery(admin):
+    h = credential(admin, "metrics")
+    values = [0.96] * 251 + [0.3, 0.2, 0.1]
+
+    def send(start, end):
+        points = [
+            {"asDouble": values[i], "timeUnixNano": str((1700000000 + i) * 10**9)}
+            for i in range(start, end)
+        ]
+        payload = {
+            "resourceMetrics": [
+                {
+                    "resource": {
+                        "attributes": [
+                            {"key": "service.name", "value": {"stringValue": "db"}}
+                        ]
+                    },
+                    "scopeMetrics": [
+                        {
+                            "metrics": [
+                                {
+                                    "name": "system.cpu.utilization",
+                                    "gauge": {"dataPoints": points},
+                                }
+                            ]
+                        }
+                    ],
+                }
+            ]
+        }
+        assert admin.post("/v1/metrics", headers=h, json=payload).status_code == 200
+
+    send(0, 253)
+    incident = admin.get("/ops/overview").json()["incidents"][0]
+    assert incident["count"] == 251 and incident["state"] == "open"
+    send(253, 254)
+    assert admin.get("/ops/overview").json()["open"] == 0
+
+
+def test_retain_and_retry_failed_fetch(admin, monkeypatch):
+    with SessionLocal() as db:
+        db.add(
+            Task(
+                id="job-400",
+                kind="github",
+                attempts=3,
+                data=dict(repo="org/project", job="400", sha="abc"),
+            )
+        )
+        db.commit()
+
+    def fail(*args):
+        raise ValueError("simulated outage")
+
+    monkeypatch.setattr(tasks, "job_evidence", fail)
+    assert tasks.drain_one()
+    assert admin.get("/ops/overview").json()["failed"] == 1
+    assert admin.post("/ops/tasks/job-400/retry").status_code == 200
+    monkeypatch.setattr(tasks, "job_evidence", lambda *_: ("OOMKilled", 1))
+    assert tasks.drain_one()
+    assert admin.get("/ops/overview").json()["incidents"][0]["environment"] == "ci"
