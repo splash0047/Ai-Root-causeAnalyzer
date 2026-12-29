@@ -1,3 +1,5 @@
+import { githubPopup } from '../analysis/githubPopup'
+import WorkspaceSettings from './WorkspaceSettings'
 import { useCallback, useState, useEffect, useRef } from 'react'
 import { Activity, ArrowRight, ArrowUpRight, LockKeyhole, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
@@ -76,7 +78,9 @@ function Overview({ data, open, setTab, verify }) {
                   failure.
                 </p>
                 <div className="opsRow">
-                  <Button onClick={() => setTab('Integrations')}>Connect a source</Button>
+                  {data.actor?.role === 'owner' && (
+                    <Button onClick={() => setTab('Integrations')}>Connect a source</Button>
+                  )}
                   <Button variant="outline" onClick={verify}>
                     Run verification
                   </Button>
@@ -152,18 +156,28 @@ export default function Operations({ active, investigate }) {
       setBusy(false)
     }
   }
+  async function login(token) {
+    const reply = await request('/ops/overview', token)
+    setKey(token)
+    setEntry('')
+    setData(reply)
+    const selected = window.location.hash.match(/^#incidents\/([a-f0-9]{32})$/)
+    if (selected) setDetail(await request('/ops/incidents/' + selected[1], token))
+  }
   function connect(e) {
     e.preventDefault()
-    perform(async () => {
-      const reply = await request('/ops/overview', entry.trim())
-      setKey(entry.trim())
-      setEntry('')
-      setData(reply)
-      const selected = window.location.hash.match(/^#incidents\/([a-f0-9]{32})$/)
-      if (selected) setDetail(await request('/ops/incidents/' + selected[1], entry.trim()))
-    })
+    perform(() => login(entry.trim()))
   }
+  async function githubLogin() {
+    const result = await githubPopup((path, body) => request('/auth' + path, '', body))
+    await login(result.token)
+  }
+  const owner = data?.actor?.role === 'owner'
   function disconnect() {
+    if (!owner)
+      api('/logout', {}).catch(() =>
+        toast.error('Session cleared locally. Server session expires in eight hours.'),
+      )
     session.current++
     setKey('')
     setData(null)
@@ -201,10 +215,11 @@ export default function Operations({ active, investigate }) {
           <form className="opsBlock" onSubmit={connect}>
             <LockKeyhole />
             <h2>Open your workspace</h2>
-            <p>
-              Use the backend workspace key to manage private telemetry and incident history. It stays in
-              this tab until you disconnect or reload.
-            </p>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => perform(githubLogin)}>
+              Sign in with GitHub
+            </Button>
+            <p>For invited team members. Workspace owners can use their key below.</p>
+
             <label>
               Workspace key
               <Input
@@ -263,12 +278,15 @@ export default function Operations({ active, investigate }) {
           <RefreshCw />
           Refresh
         </Button>
+        <small>
+          {data.actor?.login} · {data.actor?.role}
+        </small>
         <Button variant="ghost" disabled={busy} onClick={disconnect}>
           Disconnect
         </Button>
       </div>
       <div className="opsTabs">
-        {['Incidents', 'Services', 'Integrations', 'Settings'].map((t) => (
+        {['Incidents', 'Services', ...(owner ? ['Integrations', 'Settings'] : [])].map((t) => (
           <button
             key={t}
             aria-pressed={t === tab}
@@ -303,11 +321,13 @@ export default function Operations({ active, investigate }) {
                 setDetail(null)
                 window.history.replaceState({}, '', '#incidents')
               }}
-              save={save}
+              save={data.actor?.role === 'viewer' ? null : save}
               perform={perform}
               preview={detail.preview}
               explain={
-                data.explanation_enabled && (() => api('/incidents/' + detail.id + '/explain', {}))
+                owner &&
+                data.explanation_enabled &&
+                (() => api('/incidents/' + detail.id + '/explain', {}))
               }
             />
           </>
@@ -331,7 +351,12 @@ export default function Operations({ active, investigate }) {
       {tab === 'Integrations' && (
         <Integrations data={data} api={api} perform={perform} reload={reload} />
       )}
-      {tab === 'Settings' && <Notifications data={data} api={api} perform={perform} reload={reload} />}
+      {owner && tab === 'Settings' && (
+        <>
+          <WorkspaceSettings data={data} api={api} perform={perform} reload={reload} />
+          <Notifications data={data} api={api} perform={perform} reload={reload} />
+        </>
+      )}
     </div>
   )
 }

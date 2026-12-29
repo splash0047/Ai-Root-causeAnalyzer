@@ -3,6 +3,8 @@
 from secrets import compare_digest
 
 from starlette.datastructures import Headers
+from starlette.concurrency import run_in_threadpool
+from app.ops.workspace import authorize
 from starlette.responses import JSONResponse
 
 from app.config import settings
@@ -25,18 +27,34 @@ class RequestGuard:
             and scope["path"].startswith(("/hooks/", "/v1/"))
             and scope["path"].count("/") == 2
         )
-        if scope["path"].startswith("/ops/") and not settings.API_KEY:
+        login = scope["method"] == "POST" and scope["path"] in (
+            "/auth/github/start",
+            "/auth/github/finish",
+        )
+        if (scope["path"].startswith("/ops/") or login) and not settings.API_KEY:
             return await JSONResponse(
                 {"detail": "Set RCA_API_KEY to enable Operations."}, 503
             )(scope, receive, send)
-        if settings.API_KEY and not hook:
+        scope.setdefault("state", {})["actor"] = {
+            "role": "owner",
+            "login": "Workspace owner",
+        }
+        if settings.API_KEY and not hook and not login:
             auth = Headers(scope=scope).get("authorization", "")
             if not compare_digest(auth.encode(), f"Bearer {settings.API_KEY}".encode()):
-                return await JSONResponse(
-                    {"detail": "API key required"},
-                    401,
-                    headers={"WWW-Authenticate": "Bearer"},
-                )(scope, receive, send)
+                member = await run_in_threadpool(
+                    authorize,
+                    auth.removeprefix("Bearer ") if auth.startswith("Bearer ") else "",
+                    scope["path"],
+                    scope["method"],
+                )
+                if not member:
+                    return await JSONResponse(
+                        {"detail": "Sign in or check workspace permissions."},
+                        401,
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )(scope, receive, send)
+                scope["state"]["actor"] = member
 
         if scope["method"] != "POST":
             return await self.app(scope, receive, send)

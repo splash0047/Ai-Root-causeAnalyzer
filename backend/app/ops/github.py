@@ -199,23 +199,7 @@ def finish(body: Callback, db=Depends(get_db)):
         )
         return {"slug": config["slug"]}
     config = app_config(db)
-    try:
-        response = httpx.post(
-            "https://github.com/login/oauth/access_token",
-            headers={"Accept": "application/json"},
-            data={
-                "client_id": config["client_id"],
-                "client_secret": config["client_secret"],
-                "code": body.code,
-                "redirect_uri": SITE,
-            },
-            timeout=12,
-        )
-        response.raise_for_status()
-        token = response.json()["access_token"]
-    except (httpx.HTTPError, KeyError, ValueError):
-        raise HTTPException(401, "GitHub sign-in failed.") from None
-    user = gh("/user", token)
+    user, token = user_identity(config, body.code)
     repos = []
     for item in gh("/user/installations?per_page=100", token)["installations"]:
         if str(item["app_id"]) != str(config["id"]):
@@ -280,3 +264,24 @@ def job_evidence(db, data):
             if lo <= line[:19] <= hi or not re.match(r"^\d{4}-\d\d-\d\dT", line)
         )
     return text, step.get("number")
+
+
+def user_identity(config, code):
+    try:
+        response = httpx.post(
+            "https://github.com/login/oauth/access_token",
+            headers={"Accept": "application/json"},
+            data={
+                "client_id": config["client_id"],
+                "client_secret": config["client_secret"],
+                "code": code,
+                "redirect_uri": SITE,
+            },
+            timeout=12,
+        )
+        response.raise_for_status()
+        token = response.json()["access_token"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        raise HTTPException(401, "GitHub sign-in failed.") from None
+    user = gh("/user", token)
+    return user, token

@@ -5,7 +5,11 @@ services:
       - "127.0.0.1:8000:7860"
     environment:
       APP_ENV: development
-      DATABASE_URL: sqlite:////home/appuser/app/backend/data/rca_local.db
+      RCA_API_KEY: ${RCA_API_KEY:-}
+      RCA_VAULT_KEY: ${RCA_VAULT_KEY:-}
+      RCA_SITE_URL: http://localhost:5173/
+      RCA_PUBLIC_URL: ${RCA_PUBLIC_URL:-http://localhost:8000}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:////home/appuser/app/backend/data/rca_local.db}
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
     volumes:
       - rca_data:/home/appuser/app/backend/data

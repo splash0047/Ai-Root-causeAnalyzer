@@ -1,3 +1,4 @@
+import { githubPopup } from '../analysis/githubPopup'
 import { useState, useEffect } from 'react'
 import { ArrowUpRight, ShieldCheck, ClipboardCopy } from 'lucide-react'
 import { toast } from 'sonner'
@@ -34,7 +35,7 @@ const providers = {
 }
 const date = (x) => (x ? new Date(x * 1000).toLocaleString() : 'No events yet')
 
-function GitHub({ api, perform }) {
+function GitHub({ api, perform, reload }) {
   const [status, setStatus] = useState(null)
   const [account, setAccount] = useState(null)
   const [waiting, setWaiting] = useState(false)
@@ -52,54 +53,13 @@ function GitHub({ api, perform }) {
     }
   }, [api])
   async function authorize() {
-    const popup = window.open('about:blank', 'rcaGithub', 'popup,width=760,height=790')
-    if (!popup) throw Error('Allow a popup for GitHub authorization.')
     setWaiting(true)
-    let channel
-    let timer
-    let closed
     try {
-      const setup = await api('/github/start', {})
-      channel = new BroadcastChannel('rootcause-' + setup.state)
-      const pending = new Promise((resolve, reject) => {
-        timer = setTimeout(() => reject(Error('Authorization expired. Try again.')), 600000)
-        closed = setInterval(() => {
-          if (popup.closed) reject(Error('GitHub authorization closed.'))
-        }, 750)
-        channel.onmessage = (event) => {
-          if (event.data?.state === setup.state) resolve(event.data)
-        }
-      })
-      if (setup.mode === 'register') {
-        const form = document.createElement('form')
-        const input = document.createElement('input')
-        form.method = 'post'
-        form.target = 'rcaGithub'
-        form.action = 'https://github.com/settings/apps/new?state=' + encodeURIComponent(setup.state)
-        input.name = 'manifest'
-        input.type = 'hidden'
-        input.value = JSON.stringify(setup.manifest)
-        form.append(input)
-        document.body.append(form)
-        form.submit()
-        form.remove()
-      } else {
-        popup.location.href =
-          'https://github.com/login/oauth/authorize?' +
-          new URLSearchParams({
-            client_id: setup.client,
-            redirect_uri: setup.redirect,
-            state: setup.state,
-          })
-      }
-      const result = await api('/github/finish', await pending)
+      const result = await githubPopup(api)
       if (result.slug) setStatus({ configured: true, slug: result.slug })
       else setAccount(result)
+      await reload()
     } finally {
-      clearTimeout(timer)
-      clearInterval(closed)
-      channel?.close()
-      popup.close()
       setWaiting(false)
     }
   }
@@ -187,7 +147,7 @@ export function Integrations({ data, api, perform, reload }) {
   }
   return (
     <>
-      <GitHub api={api} perform={perform} />
+      <GitHub api={api} perform={perform} reload={reload} />
       <div className="opsRow">
         <h2>Event sources</h2>
         <a
