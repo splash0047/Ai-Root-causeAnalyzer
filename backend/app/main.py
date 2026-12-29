@@ -3,7 +3,8 @@ AI Root Cause Analyzer - FastAPI Main Application
 Provides REST API endpoints for data ingestion, RCA execution,
 metrics monitoring, RCA history retrieval, and feedback.
 """
-from fastapi import FastAPI, Depends, HTTPException, Query, Response
+from collections import deque
+from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import ConfigDict, BaseModel, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
@@ -55,6 +56,8 @@ app = FastAPI(
     version="1.0.0",
 )
 
+# Diagnostic only. Never persist request headers or use a claimed identity for access.
+app.state.uptime_probes = deque(maxlen=384)
 app.include_router(ops_router)
 app.add_middleware(RequestGuard)
 app.add_middleware(
@@ -672,14 +675,19 @@ def run_demo_benchmark():
     return _safe({"status": "success", "demo_results": results})
 
 
+@app.head("/health", include_in_schema=False)
 @app.get("/health")
-def health_check(response: Response):
+def health_check(request: Request, response: Response):
     worker_ok = tasks.heartbeat is not None and time.monotonic() - tasks.heartbeat < 120
     durable = bool(snapshots and not snapshots.failed and snapshots.last_verified
                    and time.time() - snapshots.last_verified < 300)
     ready = lab_ready() and (not snapshots or (durable and worker_ok))
     response.headers["Cache-Control"] = "no-store"
     response.status_code = 200 if ready else 503
+    if "uptimerobot" in request.headers.get("user-agent", "")[:512].lower():
+        request.app.state.uptime_probes.append({
+            "at": int(time.time()), "method": request.method, "status": response.status_code
+        })
     return {
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
