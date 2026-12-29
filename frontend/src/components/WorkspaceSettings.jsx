@@ -13,6 +13,16 @@ export default function WorkspaceSettings({ data, api, reload, perform }) {
     await reload()
     toast.success('Workspace access saved')
   }
+  const healthUrl = base + '/health'
+  async function copyHealthUrl() {
+    try {
+      await navigator.clipboard.writeText(healthUrl)
+      toast.success('Health URL copied')
+    } catch {
+      toast.error('Select the health URL and copy it manually.')
+    }
+  }
+
   async function archive() {
     const result = await api('/archive', {})
     const a = document.createElement('a')
@@ -80,15 +90,26 @@ export default function WorkspaceSettings({ data, api, reload, perform }) {
           <h2>Uptime monitoring</h2>
           <p>
             Check the public health endpoint every five minutes with a free UptimeRobot account.
-            Only the public URL is prefilled. Confirm your email with UptimeRobot to start monitoring.
+            Copy the URL below, paste it into “Website to monitor” and finish account setup.
+            If you already have an account, add an HTTP monitor in your dashboard.
           </p>
           <div className="opsRow">
-            <a
-              href={'https://uptimerobot.com/quick-start/?url=' + encodeURIComponent(base + '/health')}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <Input
+              aria-label="Public health URL"
+              value={healthUrl}
+              onFocus={(event) => event.target.select()}
+              readOnly
+            />
+            <Button type="button" variant="outline" onClick={copyHealthUrl}>
+              Copy health URL
+            </Button>
+          </div>
+          <div className="opsRow">
+            <a href="https://dashboard.uptimerobot.com/sign-up" target="_blank" rel="noreferrer">
               Set up UptimeRobot
+            </a>
+            <a href="https://dashboard.uptimerobot.com/login" target="_blank" rel="noreferrer">
+              Sign in to UptimeRobot
             </a>
             <a
               href="https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml?query=event%3Aschedule"
