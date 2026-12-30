@@ -17,6 +17,12 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
     page = browser.new_page()
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.set_default_timeout(15000)
+    page.goto(URL)
+    page.locator(".showcase").wait_for()
+    page.evaluate("document.fonts.ready")
+    for width in (320, 390, 520, 780, 1040, 1260):
+        page.set_viewport_size({"width": width, "height": 900})
+        assert page.evaluate("document.documentElement.scrollWidth") <= width, width
     for route in ("status", "ask", "incidents"):
         page.goto(URL + "?case=" + route + "#" + route)
         if route == "status":
