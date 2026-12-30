@@ -107,8 +107,8 @@ flowchart TD
     Senders["Telemetry and release senders"] --> Tokens["Check source tokens"]
     Signed --> Normalize["Classify and deduplicate"]
     Tokens --> Normalize
-    Normalize --> Store["SQL incident and event store"]
-    Store -->|Encrypt and verify| Bucket["Private storage bucket"]
+    Normalize --> Store["PostgreSQL 17 team schemas"]
+    Store -->|Dump, encrypt and verify| Bucket["Private storage bucket"]
     Bucket -->|Restore on startup| Store
     Watch["Scheduled GitHub check"] --> Health["Worker, storage and API readiness"]
     Store --> Evidence["Trace and release correlation"]
@@ -130,6 +130,7 @@ flowchart TD
     Build["Failed workflow"] -->|Completion event| Monitor["GitHub runner"]
     Monitor -->|Summary and report| GitHub["GitHub Actions API"]
     GitHub -->|Read-only access| Inspector
+    Status["GitHub Status"] -->|Actions outage window| Inspector
     subgraph Browser["React workspace on GitHub Pages"]
         Worker["Web Worker"] --> Engine["Batch comparison engine"]
         Engine --> Report["Filterable report"]
@@ -176,13 +177,19 @@ This controlled test verifies a known injected fault. Real incidents require con
 - A [local storage exercise](backend/scripts/check_ingestion.py) with eight writers accepted 3,000 events, ignored 3,000 retries and recovered 3,000 events from an encrypted snapshot. Reproduce with `python backend/scripts/check_ingestion.py --workers 8 --batches 60 --size 50`. This excludes HTTP, external storage and provider latency.
 - CI checks PostgreSQL retries across four processes, starts the Compose demo and exercises the status page, repair review and incident preview in Chrome. [Self-host an isolated workspace](docs/operations.md#isolated-workspaces).
 
+### Production incident evaluation
+
+[Replay 44 public GitHub incidents](docs/public-evaluation.md) with `python backend/scripts/evaluate_public.py`. The evaluation keeps investigation updates separate from final explanations. The classifier matched the assigned category for **4 of 41** incidents with investigation updates and **22 of 44** final reports. It abstained on 34 early cases. A status update often lacks the trace or deployment evidence needed to diagnose an incident.
+
+The repository monitor checks for overlapping GitHub Actions disruptions without sending repository names or credentials to GitHub Status. Overlap is a lead to investigate.
+
 ## Hosting limits
 
 [Live readiness](https://splash0047-rca-backend.hf.space/health) · [Availability checks](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml) · [Recovery guide](docs/operations.md#hosted-recovery)
 
 The hosted deployment uses GitHub Pages, a free Hugging Face Space and a private storage bucket. It verifies encrypted snapshots after commits and restores the database before startup. UptimeRobot targets the health endpoint every five minutes. Additional GitHub checks are scheduled twice an hour and may be delayed. The status page counts requests observed by the current process. Missing observations remain unknown. GitHub workflow failures trigger the separate repository monitor.
 
-This setup serves a single small workspace with a 64 MiB SQLite limit. A delayed schedule, cold start or provider outage can interrupt ingestion. Senders should retry deliveries with the same ID. There is no guaranteed uptime. Use backed-up PostgreSQL and an always-on worker for high-volume or time-critical monitoring.
+PostgreSQL 17 runs privately alongside FastAPI. Three optional [team workspaces](docs/operations.md#team-workspaces) share the host and a 64 MiB uncompressed backup limit. A delayed schedule, cold start or provider outage can interrupt ingestion. Senders should retry deliveries with the same ID. There is no guaranteed uptime. Use an independently hosted database and an always-on worker for high-volume or time-critical monitoring.
 
 ## Run locally
 

@@ -102,6 +102,16 @@ Both integrations support `open`, `why <id>`, `timeline <id>` and `next <id>`. U
 
 The default filter is critical only, with a 30-minute cooldown per incident fingerprint, state and destination. The SQL queue uses a single in-process worker and up to four attempts. Retried delivery can duplicate outbound messages. Inspect exhausted jobs in Settings and verify provider configuration.
 
+## Team workspaces
+
+On PostgreSQL an owner can open **Operations → Settings → Separate team workspaces**. Choose one of three slots. Creating a workspace issues two keys once. Store them in a password manager. Only key digests are stored.
+
+- Open Operations with the responder key to read team events, run verification, assign incidents and record resolutions.
+- Send custom events to `POST /hooks/events` with the sender key in the bearer header. The service determines the schema from the credential. The client cannot pick a schema with a header or query parameter.
+- **Rotate keys** replaces both credentials. **Disable** blocks new requests with those keys and keeps the team's data. Reopen only for that same team. Reopening exposes the existing history to the new key holder.
+
+Each team has separate PostgreSQL tables. Provider-specific integrations, notification routing, GitHub membership, the model lab and owner exports remain in the main workspace. All schemas use a common process, database role, storage budget, backup key and recovery archive. The owner can issue fresh credentials for any team. Use separate deployments for mutually untrusted organizations or separate retention requirements.
+
 ## Isolated workspaces
 
 Run one [Compose project](../compose.workspace.yml) per team on your own Docker host. Set unique `RCA_API_KEY`, `RCA_VAULT_KEY` and URL-safe `RCA_DB_PASSWORD` values of at least 32 random characters in a protected environment file outside the repository. Keep the vault key stable. Set unused `RCA_BACKEND_PORT` and `RCA_FRONTEND_PORT` values, for example 8100 and 5100.
@@ -110,7 +120,7 @@ Run one [Compose project](../compose.workspace.yml) per team on your own Docker 
 docker compose --env-file /secure/team-a.env -p team-a -f compose.workspace.yml up --build -d
 ```
 
-Open the frontend on localhost at the chosen port. Repeat with a different project name, file, ports and credentials for each workspace. Each stack has a dedicated PostgreSQL volume and loopback-only web ports. Schedule backups, test restores and set external HTTPS origins before enabling remote webhooks. Keep the host and Docker administrators trusted. This is deployment-level isolation. The public deployment still serves a single workspace.
+Open the frontend on localhost at the chosen port. Repeat with a different project name, file, ports and credentials for each workspace. Each stack has a dedicated PostgreSQL volume and loopback-only web ports. Schedule backups, test restores and set external HTTPS origins before enabling remote webhooks. Keep the host and Docker administrators trusted. This is deployment-level isolation. For lighter isolation on one server see [team workspaces](#team-workspaces).
 
 ## Independent uptime alerts
 
@@ -127,19 +137,21 @@ The hosted API returns HTTP 503 when the model is unavailable, the snapshot is s
 
 ## Hosted recovery
 
-The public backend runs one process with SQLite on its local disk. After a commit, it copies a consistent image using SQLite's backup API, compresses and encrypts it with AES-GCM, and verifies the write by reading it back from a private Hugging Face bucket. The two rotating files include the entire database, including access settings, queued work, runbooks and model history. A process restart restores the latest snapshot and runs a SQLite integrity check before serving traffic.
+The hosted backend starts a private PostgreSQL 17 cluster in the existing Space. The database listens only on a Unix socket in a private directory. The application role has no superuser privileges. Live files are ephemeral. After each workspace commit the application runs `pg_dump`, compresses and encrypts the archive, and verifies its contents on the private bucket before returning success. Startup uses `pg_restore` in a single transaction against an empty cluster. This is a single-host configuration without automatic failover or point-in-time recovery.
+
+The original migration copied all seven legacy tables, checked row counts, reset generated IDs and left the encrypted SQLite images untouched. Production now requires a PostgreSQL archive. Never redeploy an old SQLite-only release against this mount. To recover, preserve `pg-initialized`, `pg-0.rca` and `pg-1.rca` (one slot may be absent just after migration). Use a copy of the mount and the original vault key to rehearse recovery with a compatible release before routing traffic. Compare the version, key records and queue. Never run two writers on one bucket.
 
 - Open **Operations → Settings → Incident backup** to check the version, last verification and startup recovery state. The [public health endpoint](https://splash0047-rca-backend.hf.space/health) exposes readiness, worker activity and storage status without customer data.
 - [GitHub Actions](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml) checks these signals and anonymous access rejection at minutes 26 and 56 UTC each hour. It also checks that the expected revision is serving after backend deployments. A cold start gets retries. Failed checks trigger the repository monitor. Review failed runs in Actions and enable GitHub workflow failure notifications in your account. [Check timer activity](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/availability.yml?query=event%3Aschedule) separately from successful deploy checks. [The public browser test](https://github.com/splash0047/Ai-Root-causeAnalyzer/actions/workflows/live-workspace.yml) exercises the sample and API after Pages deployments and on a six-hour schedule. Its logs warn about a gap longer than two hours in the primary timer. Both use the same scheduler.
 - The free Space remains subject to [sleep](https://huggingface.co/docs/huggingface_hub/guides/manage-spaces). [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) can be delayed or disabled after 60 days of public repository inactivity. Check the latest run date and re-enable the workflow in Actions if necessary. The GitHub workflow-run integration can diagnose CI failures while the Space is unavailable. Other senders need their own retry queue.
 - If storage fails after a local commit, the request can return HTTP 503. The worker retries the snapshot. Keep the instance running and retry the same delivery ID after recovery. Providers without retries can lose events during outages. Inspect pending deliveries before resending outbound notifications.
-- Configure a private writable bucket mounted at `RCA_SNAPSHOT_DIR` and a stable `RCA_VAULT_KEY` of at least 32 characters. Without a separate vault key, keep the original workspace key safe. The keys are never in the bucket. Bootstrap a new workspace with `RCA_REQUIRE_RESTORE` unset, verify the snapshot, then set it to `1` to reject a blank volume. The hosted deployment already requires restore. Never rotate the encryption key without migrating the snapshots and stored credentials.
+- For a new hosted deployment, mount an empty private directory at `RCA_SNAPSHOT_DIR`, set `RCA_HOSTED_PG=1` and supply a stable independent `RCA_VAULT_KEY` of at least 32 characters and a separate `RCA_API_KEY`. Only during first initialization leave `RCA_REQUIRE_RESTORE` and `RCA_REQUIRE_PG_ARCHIVE` unset. Confirm the archive and enable both flags. Never rotate the recovery key without migrating snapshots and encrypted settings.
 - If startup fails, check the mount, original key, generation marker and both files before changing anything. Preserve a private copy of all three files. A missing or corrupted committed generation requires operator recovery. Avoid initializing an empty store over the original volume. The two snapshots share the same failure domain.
-- Each write copies the database. Migrate before reaching 64 MiB, or sooner if write latency rises. Keep one writer and avoid simultaneous active deployments. Local development with no mounted volume keeps the prior SQLite behavior.
+- The uncompressed archive limit is 64 MiB across all schemas. Plan migration before reaching the limit. If a commit exceeds the cap the process may hold data that could not be archived. Preserve the running instance, export data and resolve capacity before restarting. Local development retains SQLite by default.
 
 For an independent copy, the owner can use **Settings → Download encrypted backup** before a rebuild. The archive covers incidents, notes, events and recovery timestamps up to an encrypted size of 2 MB. Keep a separate copy of runbooks and configuration. Integrations, accounts, pending deliveries, runbooks and model lab data are excluded. Restore requires the same vault key and an empty incident store without pending deliveries. A sleeping host cannot continuously process events.
 
-For real workloads use an always-on backend, a backed-up PostgreSQL `DATABASE_URL` and a stable independent `RCA_VAULT_KEY` of at least 32 characters. Without it the workspace key protects stored credentials. Changing the encryption key requires reconnecting providers. Local SQLite data can disappear on a host rebuild. Run one application process, limit ingress at the edge and establish a retention policy before ingesting production telemetry. There is no automatic data expiry or multi-tenant isolation.
+For sustained ingestion, keep the database outside the application failure domain, use managed backups and establish retention limits. With an external PostgreSQL `DATABASE_URL` leave `RCA_HOSTED_PG` unset and use the database provider’s backup and restore process. No automatic data expiry is configured.
 
 ## Reproduce the evaluation
 
