@@ -1,0 +1,192 @@
+/* Incoming signals are drawn in the space between the headline and panel edges. */
+.homePreview .intro {
+  position: relative;
+}
+.signalPaths {
+  position: absolute;
+  bottom: 8px;
+  width: clamp(160px, calc(50% - 290px), 260px);
+  height: 92%;
+  pointer-events: none;
+  color: #7873d9;
+}
+.night .signalPaths {
+  color: #ada4ff;
+}
+.signalPaths.left {
+  left: 0;
+}
+.signalPaths.right {
+  right: 0;
+  transform: scaleX(-1);
+}
+.signalPaths > svg {
+  width: 100%;
+  height: 100%;
+}
+.signalPaths path {
+  vector-effect: non-scaling-stroke;
+}
+.signalPaths span {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: #f9faff;
+  border: 1px solid #9992ed66;
+  border-radius: 12px;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 24px #8e89fc28, inset 0 1px 1px #fff2;
+}
+.night .signalPaths span {
+  color: #c6c7ff;
+  background: linear-gradient(135deg, #313253, #141627);
+}
+.signalPaths.right span svg {
+  transform: scaleX(-1);
+}
+.signalPaths span:nth-of-type(1) { left: 25.77%; top: 14.57%; }
+.signalPaths span:nth-of-type(2) { left: 63.85%; top: 33.14%; }
+.signalPaths span:nth-of-type(3) { left: 15.77%; top: 64%; }
+.packet {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 8 112;
+  opacity: .58;
+  animation: transmit 4.8s linear var(--delay) infinite;
+}
+.packet.tip {
+  stroke-width: 3;
+  stroke-dasharray: 1 119;
+  opacity: 1;
+  animation-delay: calc(var(--delay) - .28s);
+  filter: drop-shadow(0 0 4px #847aff);
+}
+.night .packet.tip {
+  stroke: white;
+}
+@keyframes transmit {
+  from { stroke-dashoffset: 10; }
+  to { stroke-dashoffset: -110; }
+}
+@media (max-width: 960px) {
+  .signalPaths { width: calc(50% - 245px); }
+  .signalPaths span { width: 30px; height: 30px; border-radius: 9px; }
+}
+@media (max-width: 760px) {
+  .signalPaths { height: 44%; width: 65px; }
+  .signalPaths span { display: none; }
+  .signalPaths > svg { mask-image: linear-gradient(transparent, black 68%); }
+}
+@media (max-width: 600px) {
+  .signalPaths { height: 46px; width: 34%; bottom: 4px; }
+  .signalPaths .packet { animation-duration: 2.8s; }
+  .signalPaths .packet.tip { animation-delay: calc(var(--delay) - .16s); }
+}
+
+#root .showcase .motionToggle {
+  width: 30px;
+  border-radius: 50%;
+  border: 1px solid #ffffff21;
+}
+#root .motionToggle svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: currentColor;
+}
+.leadStack {
+  display: grid;
+}
+.leadStack > div {
+  grid-area: 1 / 1;
+}
+.leadStack [aria-hidden='true'] {
+  visibility: hidden;
+}
+.homePreview .eventCard button {
+  position: relative;
+  overflow: hidden;
+}
+.stepProgress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: #afa6ff;
+  transform-origin: left;
+  animation: advanceStep 5s linear both;
+}
+@keyframes advanceStep {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.homePreview[data-playing='false'] .stepProgress,
+.homePreview[data-paused='true'] .packet,
+.homePreview[data-paused='true'] .signalRing {
+  animation-play-state: paused;
+}
+.homePreview[data-paused='true'] .stepProgress {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro h1, .intro p, .introActions, .homePreview .showcase,
+  .leadStack [aria-hidden='false'] {
+    animation: arrive .64s cubic-bezier(.2,.7,.2,1) backwards;
+  }
+  .intro p { animation-delay: .09s; }
+  .introActions { animation-delay: .16s; }
+  .homePreview .showcase { animation-delay: .23s; }
+  .leadStack [aria-hidden='false'] { animation-duration: .36s; }
+  @keyframes arrive {
+    from { opacity: 0; transform: translateY(14px); }
+  }
+  .homePreview .plotLines {
+    animation: drawSignals 1.35s cubic-bezier(.2,.65,.3,1) backwards;
+  }
+  @keyframes drawSignals {
+    from { clip-path: inset(-12px 100% -12px -12px); }
+    to { clip-path: inset(-12px); }
+  }
+  .signalRing {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: signalEcho 1.7s ease-out infinite;
+  }
+  @keyframes signalEcho {
+    from { transform: scale(1); opacity: .85; }
+    to { transform: scale(2.6); opacity: 0; }
+  }
+  .homePreview button svg { transition: transform .2s ease-out; }
+  .introActions button:hover svg, .leadCard button:hover svg {
+    transform: translateX(3px);
+  }
+  .eventCard button[aria-pressed='true'] svg { transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .packet, .signalRing { display: none; }
+  .introActions button { transition: none; }
+  .homePreview .introActions button:hover { transform: none; }
+}
+
+/* A slow sweep across the highlighted words also works on narrow screens. */
+@media (prefers-reduced-motion: no-preference) {
+  .night .homePreview .intro em,
+  html:not(.night) .homePreview .intro em {
+    background-image: linear-gradient(105deg, #9cb9ff 8%, #ada4ff 24%, #fcfcff 38%, #ada4ff 53%, #9cb9ff 68%);
+    background-size: 230% 100%;
+    animation: signalLight 7s ease-in-out infinite alternate;
+  }
+  html:not(.night) .homePreview .intro em {
+    background-image: linear-gradient(105deg, #3731b9, #7168eb 38%, #4845c7 68%);
+  }
+  @keyframes signalLight {
+    from { background-position: 0% 50%; }
+    to { background-position: 100% 50%; }
+  }
+  html .homePreview[data-paused='true'] .intro h1 em {
+    animation-play-state: paused;
+  }
+}
