@@ -22,7 +22,10 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 from .workspace import router as workspace_router
 from .insights import router as insights_router, runbooks
 
+from .teams import router as team_router, registry
+
 router = APIRouter()
+router.include_router(team_router)
 router.include_router(insights_router)
 router.include_router(workspace_router)
 router.include_router(github_router)
@@ -33,6 +36,10 @@ def reject():
 
 
 def authenticate(db, source, headers, body):
+    if db.info.get("team"):
+        if source != "events":
+            reject()
+        return  # The guard validated this workspace's dedicated sender key.
     if source not in SOURCES:
         raise HTTPException(404, "Unknown source")
     if source == "github":
@@ -262,7 +269,10 @@ def overview(request: Request, db=Depends(get_db)):
         .all()
     )
     config = db.get(Setting, "notifications")
+    if db.info.get("team"):
+        active = {"events"}
     return {
+        "workspaces": registry(db) if request.state.actor["role"] == "owner" else [],
         "actor": request.state.actor,
         "uptime_probes": list(request.app.state.uptime_probes)
         if request.state.actor["role"] == "owner"
@@ -295,8 +305,8 @@ def overview(request: Request, db=Depends(get_db)):
             dict(name=s, configured=s in active, last=seen.get(s))
             for s in sorted(SOURCES)
         ],
-        "channels": channels(),
-        "explanation_enabled": bool(settings.OPENAI_API_KEY),
+        "channels": [] if db.info.get("team") else channels(),
+        "explanation_enabled": not db.info.get("team") and bool(settings.OPENAI_API_KEY),
         "policy": json.loads(config.value)
         if config
         else Policy(channels=[]).model_dump(),

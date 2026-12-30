@@ -47,13 +47,6 @@ def migrate(source, destination, metadata):
 class PostgresSnapshots(Snapshots):
     domain = b"rootcause.postgresql.snapshot.v1"
 
-    def save(self):
-        # Reject an obsolete writer if another deployment has advanced the marker.
-        if self.marker.exists() and int(self.marker.read_text()) != self.generation:
-            self.failed = True
-            raise StorageUnavailable("Archive advanced. Restart the stale instance.")
-        super().save()
-
     def __init__(self, directory, socket, secret):
         super().__init__(directory, Path(socket) / "legacy.db", secret)
         self.env = dict(
@@ -66,6 +59,9 @@ class PostgresSnapshots(Snapshots):
         self.marker = Path(directory) / "pg-initialized"
 
     def capture(self):
+        # Parent save() holds its lock here, including during marker validation.
+        if self.marker.exists() and int(self.marker.read_text()) != self.generation:
+            raise StorageUnavailable("Archive advanced. Restart the stale instance.")
         with tempfile.TemporaryFile() as archive:
             result = subprocess.run(
                 ["pg_dump", "-Fc", "-Z0", "--no-owner", "--no-acl"],
@@ -105,6 +101,10 @@ class PostgresSnapshots(Snapshots):
             if not set(metadata.tables).issubset(inspect(engine).get_table_names()):
                 raise StorageUnavailable("Incomplete PostgreSQL archive.")
             return
+        if os.getenv("RCA_REQUIRE_PG_ARCHIVE") == "1":
+            raise StorageUnavailable(
+                "Postgres archive missing. Legacy fallback disabled."
+            )
         legacy = Snapshots(self.marker.parent, self.path, key)
         legacy.restore(require_existing=require_existing)
         if legacy.restored:

@@ -43,7 +43,7 @@ jobs:
           git show "$GITHUB_SHA:docs/space.md" > README.md
           if [ "$GITHUB_REPOSITORY" = "splash0047/Ai-Root-causeAnalyzer" ]; then
             # The existing deployment already has verified images. Never boot with an empty disk.
-            printf '\nENV RCA_HOSTED_PG=1 RCA_SNAPSHOT_DIR=/data/rootcause RCA_REQUIRE_RESTORE=1 RCA_DEPLOY_REF=%s\n' "$GITHUB_SHA" >> Dockerfile
+            printf '\nENV RCA_HOSTED_PG=1 RCA_REQUIRE_PG_ARCHIVE=1 RCA_SNAPSHOT_DIR=/data/rootcause RCA_REQUIRE_RESTORE=1 RCA_DEPLOY_REF=%s\n' "$GITHUB_SHA" >> Dockerfile
           fi
           git add README.md Dockerfile
           git diff --cached --stat

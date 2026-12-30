@@ -1,3 +1,4 @@
+import TeamSpaces from './TeamSpaces'
 import { githubPopup } from '../analysis/githubPopup'
 import ActivityFeed from './ActivityFeed'
 import WorkspaceSettings from './WorkspaceSettings'
@@ -192,7 +193,7 @@ export default function Operations({ active, investigate }) {
   }
   const owner = data?.actor?.role === 'owner'
   function disconnect() {
-    if (!owner)
+    if (!owner && !key.startsWith('rct_'))
       api('/logout', {}).catch(() =>
         toast.error('Session cleared locally. Server session expires in eight hours.'),
       )
@@ -237,7 +238,7 @@ export default function Operations({ active, investigate }) {
             <Button type="button" variant="outline" disabled={busy} onClick={() => perform(githubLogin)}>
               Sign in with GitHub
             </Button>
-            <p>For invited team members. Workspace owners can use their key below.</p>
+            <p>For invited team members. Owners and team responders can enter a workspace key below.</p>
 
             <label>
               Workspace key
@@ -381,6 +382,7 @@ export default function Operations({ active, investigate }) {
       )}
       {owner && tab === 'Settings' && (
         <>
+          <TeamSpaces data={data} api={api} perform={perform} reload={reload} />
           <WorkspaceSettings data={data} api={api} perform={perform} reload={reload} />
           <Notifications data={data} api={api} perform={perform} reload={reload} />
         </>

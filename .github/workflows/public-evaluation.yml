@@ -1,0 +1,35 @@
+name: Replay public incident reports
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/scripts/evaluate_public.py'
+      - 'backend/scripts/github_incidents.json'
+      - 'backend/app/ops/signals.py'
+      - 'backend/app/ops/failures.py'
+      - '.github/workflows/public-evaluation.yml'
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare original messages with reviewed categories
+        run: |
+          python3 backend/scripts/evaluate_public.py > scores.json
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          data = json.load(open("scores.json"))
+          print("## Public GitHub incident reports")
+          print("The final explanations are retrospective. Only investigation updates are used for early triage.\n")
+          print("| Cohort | Stage | Available | Missing | First match | Abstained |")
+          print("|---|---|---:|---:|---:|---:|")
+          for group in ("development", "additional", "summary"):
+              for stage, row in data[group].items():
+                  print(f"| {group} | {stage} | {row['available']} | {row['missing']} | {row['top1']} | {row['abstained']} |")
+          PY

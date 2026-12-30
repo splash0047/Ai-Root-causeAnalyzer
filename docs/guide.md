@@ -138,9 +138,9 @@ debt_to_income, has_mortgage, loan_purpose_encoded
 
 ### Before deploying the backend
 
-- The standalone Docker image defaults to `APP_ENV=production`. Set a random `RCA_API_KEY` of at least 32 characters in the server secret store **before deploying**, including on Hugging Face Spaces if using the repository sync workflow. Without it the production process refuses to start. All routes except health require `Authorization: Bearer <key>` when configured. The lab UI accepts the key in memory. POST requests are limited to 2 MiB.
+- The standalone Docker image defaults to `APP_ENV=production`. Set a random `RCA_API_KEY` of at least 32 characters in the server secret store **before deploying**, including on Hugging Face Spaces if using the repository sync workflow. Without it the production process refuses to start. Use `Authorization: Bearer <key>` for the model lab. Health is public. Ingest endpoints validate source credentials and GitHub login follows its own flow. The lab UI accepts the key in memory. POST requests are limited to 2 MiB.
 - Set `CORS_ORIGINS` to the exact allowed frontend origins and `DATABASE_URL` to a persistent SQLAlchemy database. Configured PostgreSQL failure stops startup in production. Existing SQL data is unchanged, including historical raw inputs. Plan retention and backups separately.
-- Use a TLS gateway with request throttling and concurrency limits. This is a shared-key, single-workspace API. Every key holder can read the same history and submit feedback. Isolate different teams and use an identity-aware gateway for individual access. Long-running ablations consume worker resources.
+- Use a TLS gateway with request throttling and concurrency limits. The owner key grants full access to the primary workspace and model lab. Give responders separate [team workspaces](operations.md#team-workspaces) on PostgreSQL. Use independent stacks for stronger isolation. Long-running ablations consume worker resources.
 - Optional `GEMINI_API_KEY`, `OPENAI_API_KEY` and `PINECONE_API_KEY` enable third-party processing of lab diagnostic context. Configure `PINECONE_INDEX_NAME` with integrated inference on `diagnosis_text`. Keep these unset unless that transfer is appropriate. See [configuration](../backend/.env.example).
 
 ## Verification

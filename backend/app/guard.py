@@ -42,7 +42,23 @@ class RequestGuard:
             "role": "owner",
             "login": "Workspace owner",
         }
-        if settings.API_KEY and not hook and not login:
+        authorization = Headers(scope=scope).get("authorization", "")
+        if settings.API_KEY and authorization.startswith(
+            ("Bearer rct_", "Bearer rci_")
+        ):
+            from app.ops.teams import resolve
+
+            team = await run_in_threadpool(
+                resolve, authorization[7:], scope["path"], scope["method"]
+            )
+            if not team:
+                return await JSONResponse({"detail": "Workspace access denied."}, 401)(
+                    scope, receive, send
+                )
+            scope["state"].update(
+                team=team, actor={"role": "responder", "login": "Team " + team}
+            )
+        elif settings.API_KEY and not hook and not login:
             auth = Headers(scope=scope).get("authorization", "")
             if not compare_digest(auth.encode(), f"Bearer {settings.API_KEY}".encode()):
                 member = await run_in_threadpool(

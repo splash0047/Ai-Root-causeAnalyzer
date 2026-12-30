@@ -68,5 +68,126 @@ else:
             preview = client.post("/ops/verify", json={}, headers=headers)
             assert preview.json()["trace_basis"] == "linked"
             assert preview.json()["duplicates"] == 3
+
+            def bearer(token):
+                return {"Authorization": "Bearer " + token}
+
+            def provision(slot, action):
+                result = client.post(
+                    f"/ops/workspaces/{slot}/{action}", headers=headers
+                )
+                assert result.status_code == 200
+                return result.json()
+
+            def overview(token):
+                response = client.get("/ops/overview", headers=bearer(token))
+                assert response.status_code == 200
+                return response.json()
+
+            if phase == "import":
+                alpha = provision("alpha", "enable")
+                beta = provision("beta", "enable")
+                assert not overview(alpha["rct"])["workspaces"]
+                assert (
+                    client.post(
+                        "/ops/workspaces/beta/rotate", headers=bearer(alpha["rct"])
+                    ).status_code
+                    == 401
+                )
+                assert (
+                    client.get("/ops/feed", headers=bearer(alpha["rci"])).status_code
+                    == 401
+                )
+                assert (
+                    client.post(
+                        "/hooks/events", headers=bearer(alpha["rct"]), json={}
+                    ).status_code
+                    == 401
+                )
+                for team in (alpha, beta):
+                    sender = {**bearer(team["rci"]), "Idempotency-Key": "same"}
+                    event = {
+                        "service": "checkout",
+                        "message": "connection pool exhausted",
+                    }
+                    for expected in (1, 0):
+                        result = client.post(
+                            "/hooks/events", headers=sender, json=event
+                        )
+                        assert result.json()["accepted"] == expected
+                ident = overview(alpha["rct"])["incidents"][0]["id"]
+                assert (
+                    client.get(
+                        "/ops/incidents/" + ident, headers=bearer(beta["rct"])
+                    ).status_code
+                    == 404
+                )
+                assert (
+                    client.get("/ops/incidents/" + ident, headers=headers).status_code
+                    == 404
+                )
+                assert not overview(os.environ["RCA_API_KEY"])["incidents"]
+                from concurrent.futures import ThreadPoolExecutor
+                from time import perf_counter
+
+                def push(n):
+                    before = perf_counter()
+                    result = client.post(
+                        "/hooks/events",
+                        headers={
+                            **bearer(beta["rci"]),
+                            "Idempotency-Key": "load-" + str(n),
+                        },
+                        json={
+                            "events": [
+                                dict(
+                                    service="bench",
+                                    message="queue timeout",
+                                    key="queue",
+                                )
+                                for _ in range(25)
+                            ]
+                        },
+                    )
+                    assert result.status_code == 200
+                    return result.json()["accepted"], perf_counter() - before
+
+                start = perf_counter()
+                with ThreadPoolExecutor(8) as pool:
+                    outcomes = list(pool.map(push, list(range(40)) * 2))
+                duration = perf_counter() - start
+                assert sum(count for count, _ in outcomes) == 1000
+                assert sorted(
+                    r["count"] for r in overview(beta["rct"])["incidents"]
+                ) == [1, 1000]
+                print(
+                    "HTTP replay: 8 clients, 1000 unique events and 1000 retries",
+                    round(duration, 2),
+                    "s; request p95",
+                    round(sorted(t for _, t in outcomes)[75], 3),
+                    "s",
+                )
+                provision("beta", "disable")
+                assert (
+                    client.get("/ops/feed", headers=bearer(beta["rct"])).status_code
+                    == 401
+                )
+                assert (
+                    client.post(
+                        "/hooks/events", headers=bearer(beta["rci"]), json=event
+                    ).status_code
+                    == 401
+                )
+            else:
+                beta = provision("beta", "enable")
+                assert sorted(
+                    r["count"] for r in overview(beta["rct"])["incidents"]
+                ) == [1, 1000]
+                rotated = provision("alpha", "rotate")
+                assert overview(rotated["rct"])["incidents"][0]["count"] == 1
+                assert not overview(os.environ["RCA_API_KEY"])["incidents"]
+                print(
+                    "Two team schemas, retry, sender separation, revocation and cold restore passed."
+                )
             print(phase, "verified", snapshots.generation)
         engine.dispose()

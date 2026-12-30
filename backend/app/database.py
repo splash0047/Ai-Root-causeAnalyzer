@@ -8,6 +8,7 @@ from app.recovery import Snapshots, StorageUnavailable
 from sqlalchemy.sql import func
 
 from app.config import settings
+from fastapi import Request
 
 # Use SQLite fallback if Postgres is unavailable
 import os
@@ -110,9 +111,17 @@ class WeightEvolutionLog(Base):
 
 # ─── Session Dependency ────────────────────────────────────
 
-def get_db():
+def get_db(request: Request):
     """FastAPI dependency for database sessions."""
-    db = SessionLocal()
+    team = getattr(request.state, "team", None)
+    if team:
+        from app.ops.teams import SLOTS
+        if team not in SLOTS or engine.dialect.name != "postgresql":
+            raise StorageUnavailable("Unknown workspace.")
+        bind = engine.execution_options(schema_translate_map={None: "team_" + team})
+        db = SessionLocal(bind=bind, info={"team": team})
+    else:
+        db = SessionLocal()
     try:
         yield db
     finally:
