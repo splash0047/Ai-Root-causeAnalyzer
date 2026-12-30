@@ -218,8 +218,7 @@ function RunReader({ logs, token, connected }) {
   )
 }
 
-export default function Diagnostics({ children }) {
-  const [tab, setTab] = useState('datasets')
+export default function Diagnostics({ children, tab, setTab }) {
   return (
     <Tabs value={tab} onValueChange={setTab} className="gap-5">
       <TabsList aria-label="Investigation type" className="sourceTabs max-sm:w-full">

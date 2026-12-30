@@ -1,0 +1,446 @@
+/* Workspace surfaces. Keep the homepage player independent. */
+:root {
+  --accent-ink: #4940c4;
+  --accent-soft: #eeedff;
+  --surface: #fff;
+  --surface-raised: #f5f6fb;
+  --focus-line: #6961ed;
+  --enter: cubic-bezier(.2, .75, .25, 1);
+}
+html.night {
+  --accent-ink: #bebaff;
+  --accent-soft: #302e53;
+  --surface: #161620;
+  --surface-raised: #212130;
+  --focus-line: #aaa4ff;
+  color-scheme: dark;
+}
+.workspaceGlow {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: 610px;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 65% 80% at 14% 0%, #665ef118, transparent),
+    radial-gradient(ellipse 48% 65% at 90% 5%, #768efe12, transparent);
+}
+main.wrap:focus { outline: none; }
+.workspaceHeading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+.workspaceIcon,
+.opsLogin .opsBlock > svg {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 24%, transparent);
+  border-radius: 16px;
+  color: var(--accent-ink);
+  box-shadow: 0 4px 24px #5650cf0d;
+}
+.workspaceIcon svg { width: 25px; height: 25px; }
+#root .workspaceHeading h1 {
+  font-weight: 560;
+  font-size: clamp(30px, 3.2vw, 39px);
+  letter-spacing: -.05em;
+}
+.workspaceHeading p {
+  margin: 6px 0 0;
+  max-width: 70ch;
+  line-height: 1.5;
+  font-size: 14px;
+}
+.headingActions, .pageLoading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.headingActions button, .reportLibrary button.primary, .labControls button.primary {
+  border-radius: 11px;
+  min-height: 42px;
+}
+#root .reportLibrary .primary,
+#root .labControls .primary {
+  background: linear-gradient(125deg, #6057ed, #493ddd);
+  border-color: #746df7;
+  color: #fff;
+  gap: 9px;
+}
+#root .headingActions button:not(.primary, [data-variant="ghost"]) {
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--line);
+}
+#root .headingActions button:hover:not(:disabled, .primary) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+#root .opsLogin .opsBlock {
+  margin: 0;
+  padding: clamp(20px, 3vw, 32px);
+  background: linear-gradient(145deg, #8780ff09, transparent 60%), var(--surface);
+}
+.opsLogin .opsBlock > svg {
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 13px;
+}
+.opsLogin .opsBlock h2 { font-size: 21px; }
+.opsLogin .opsBlock > p { margin: 9px 0 20px; }
+.opsLogin .opsBlock button { min-height: 43px; border-radius: 10px; }
+.opsLogin form > button { width: 100%; }
+.keyDivider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 21px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.keyDivider::before, .keyDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+#root .opsLogin .opsBlock a, #root .statusFoot a {
+  color: var(--accent-ink);
+  text-underline-offset: 4px;
+}
+#root .reportLibrary .empty {
+  padding-block: 58px;
+  background:
+    radial-gradient(ellipse 40% 70% at 50% 0, #8276ff17, transparent),
+    var(--surface);
+}
+.reportIllustration {
+  position: relative;
+  isolation: isolate;
+  width: 64px;
+  height: 72px;
+  margin: 0 auto 25px;
+}
+.reportIllustration::before, .reportIllustration::after, #root .reportIllustration svg {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent-ink) 36%, transparent);
+  transform-origin: center bottom;
+}
+.reportIllustration::before { transform: rotate(-16deg) translateX(-7px); }
+.reportIllustration::after { transform: rotate(16deg) translateX(7px); }
+#root .reportIllustration svg {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  padding: 14px;
+  background: var(--surface-raised);
+  color: var(--accent-ink);
+  box-shadow: 0 8px 20px #22206521;
+  stroke-width: 1.5;
+}
+.night #root :is(.reportLibrary .saved, .toolbar, .finding, dialog, .chatTop, .repairs) button.plain {
+  color: #d8d8f2;
+}
+.night #root :is(.reportLibrary .saved, .toolbar, .finding, dialog, .chatTop, .repairs) button.plain:hover {
+  color: white;
+  background: var(--surface-raised);
+}
+#root .reportLibrary .saved button:last-child {
+  color: var(--muted);
+  padding: 8px;
+  border-radius: 8px;
+}
+#root .reportLibrary .saved button:last-child:hover { color: #e35a67; }
+#root .reportLibrary .saved button:first-child { flex-wrap: wrap; }
+#root .reportLibrary .saved button:first-child svg { flex-shrink: 0; }
+#root main .filters { background: transparent; }
+#root .finding, #root .columns.labels { padding-inline: 12px; }
+#root .columns.labels { padding-inline: 24px; }
+#root .columns.labels { border-radius: 12px 12px 0 0; padding-block: 12px; }
+#root .finding:last-of-type { border-radius: 0 0 12px 12px; }
+#root .summary { border-radius: 10px; border-left-color: var(--focus-line); }
+#root [data-sonner-toast] [data-close-button] { min-height: 20px; padding: 0; }
+.reportLibrary .saved button:first-child { gap: 10px; }
+.reportLibrary .saved button:first-child svg { color: var(--accent-ink); }
+.night #root :is(.metrics, .saved) .Review, .night #root .spike { color: #ffba81; }
+.night #root :is(.metrics, .saved) .Stable { color: #65ddbc; }
+.night #root :is(.metrics, .saved) .Limited { color: #cdacff; }
+.night .finding .evidence, .night button.plain.columns:hover:not(:disabled),
+.night dialog code {
+  background: var(--surface-raised);
+  color: #efeffa;
+}
+.night :is(.columns strong, .summary b, .evidence b, .metrics b, .opsMetrics b) {
+  color: #f4f4ff;
+}
+.night .opsMetrics > div:nth-child(2) b { color: #ffb093; }
+.night .evidence .bar { background: #46455a; }
+.night .evidence .baseline { --tone: #978dff; color: #bebaff; }
+.night .evidence .current { --tone: #52cfad; color: #72dcba; }
+#root .lab fieldset {
+  min-width: 0;
+  background: var(--surface);
+  color: inherit;
+  border-color: var(--line);
+  border-radius: 18px;
+}
+.lab .labControls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: clamp(16px, 3vw, 28px);
+  gap: 20px;
+}
+.labControls :is(input, select) {
+  width: 100%;
+  max-width: none;
+  min-height: 43px;
+  border-radius: 9px;
+}
+.labControls label { min-width: 0; gap: 9px; }
+.experimentPicker {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  background: var(--surface-raised);
+  border-radius: 14px;
+  padding: 5px;
+}
+#root .experimentPicker button {
+  gap: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 8px 4px;
+}
+#root .experimentPicker button:hover { color: var(--accent-ink); }
+#root .experimentPicker button[aria-pressed='true'] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 8px #1111220c;
+}
+.experimentHint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.labControls .primary { grid-column: -2 / -1; }
+#root .lab form ~ p:not([role='alert']) {
+  padding: 14px 18px;
+  background: var(--surface);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.healthPanel h2::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 100%;
+  margin: 0 13px 2px 5px;
+  background: var(--dot, var(--muted));
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--dot, var(--muted)) 16%, transparent);
+}
+[data-health='healthy'] { --dot: #19b890; }
+[data-health='degraded'] { --dot: #e1a02d; }
+[data-health='unreachable'] { --dot: #eb736a; }
+#root .healthPanel h2 { margin: 0; }
+#root .healthPanel .healthItem b { overflow-wrap: anywhere; }
+#root .healthPanel .healthItem b[data-ok='false'] { color: #b4452d; }
+.night #root .healthPanel .healthItem b[data-ok='false'] { color: #ff9876; }
+#root :is(.evidenceRow.chosen, .casePicker button[aria-pressed='true']) {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-color: var(--focus-line);
+}
+#root .evidenceRow.chosen { box-shadow: inset 3px 0 var(--focus-line); }
+#root .evidenceRow.chosen p { color: inherit; }
+#root .casePicker button, #root .quick button { min-height: 34px; }
+#root .replay input[type=range] {
+  accent-color: var(--focus-line);
+  background: transparent;
+  padding: 0;
+}
+#root :is(button, a, input, select, [role=button], textarea, summary):focus-visible,
+dialog button:focus-visible {
+  outline: 3px solid var(--focus-line);
+  outline-offset: 3px;
+}
+#root dialog {
+  max-height: 84dvh;
+  overscroll-behavior: contain;
+  border-color: var(--line);
+}
+#root dialog::backdrop { background: #030410a3; backdrop-filter: blur(6px); }
+@media (max-width: 820px) {
+  .workspaceHeading { grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+  .headingActions { grid-column: 1 / -1; }
+  .lab .labControls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .experimentPicker { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 550px) {
+  .workspaceHeading { align-items: start; margin-bottom: 20px; }
+  .workspaceIcon { width: 39px; height: 39px; border-radius: 12px; }
+  .workspaceIcon svg { width: 21px; height: 21px; }
+  .workspaceHeading p { margin: 10px 0 0 -51px; }
+  .workspaceHeading h1 { padding-top: 3px; }
+  .lab .labControls { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  #root .experimentPicker button { font-size: 12px; gap: 5px; }
+  .labControls input, .labControls select, .opsLogin input, .composer textarea { font-size: 16px; }
+  #root dialog { padding: 18px; }
+  #root .finding { padding-inline: 6px; }
+  .opsLogin { grid-template-columns: minmax(0, 1fr); }
+  .casePicker span { width: 100%; }
+}
+
+.sourceLinks { display: grid; gap: 9px; }
+#root .sourceLinks button {
+  justify-content: flex-start;
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  color: inherit;
+  padding: 13px;
+  gap: 12px;
+  text-align: left;
+}
+#root .sourceLinks button:hover { background: var(--accent-soft); border-color: var(--focus-line); }
+.sourceLinks svg { color: var(--accent-ink); flex-shrink: 0; }
+.sourceLinks svg:last-child { margin-left: auto; }
+#root .sourceLinks + p { margin: 21px 0 0; }
+
+/* The highlight follows the selected page without moving the navigation buttons. */
+header nav { position: relative; isolation: isolate; }
+@media (min-width: 821px) {
+  header nav { overflow: clip; overflow-clip-margin: 6px; }
+}
+header nav::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: var(--tab-w);
+  height: var(--tab-h);
+  transform: translate(var(--tab-x), var(--tab-y));
+  background: linear-gradient(120deg, #a8a3ff31, #9092fc18);
+  border-radius: 24px;
+  box-shadow: inset 0 0 0 1px #b8b4ff34;
+  opacity: 0;
+}
+header nav:has([aria-current])::before { opacity: 1; }
+header nav button.plain[aria-current]:not(:hover) { background: none; box-shadow: none; }
+@media (max-width: 520px) {
+  header nav::before { border-radius: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes panelEnter {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes drawBar { from { transform: scaleX(0); } }
+  @keyframes riseBar { from { transform: scaleY(0); opacity: .3; } }
+  @keyframes focusSignal {
+    0% { box-shadow: 0 0 0 0 #8c82ff61; }
+    100% { box-shadow: 0 0 0 10px #8c82ff00; }
+  }
+  @keyframes turnIcon { to { transform: rotate(360deg); } }
+  @keyframes followCall {
+    0% { opacity: .3; transform: translateX(-5px); }
+    55% { color: var(--accent-ink); transform: translateX(3px); }
+  }
+  body { transition: background-color .28s, color .2s; }
+  .workspaceGlow { animation: fadeIn .4s ease-out; }
+  header nav::before {
+    transition: transform .32s var(--enter), width .32s var(--enter), opacity .18s;
+  }
+  header .guide svg { animation: turnIcon .36s var(--enter); }
+  .workspaceHeading, .pageLoading, .toolbar, .reportTitle,
+  .casePicker, .opsTabs, .opsMetrics, .opsBlock, .chatPane, .evidencePane,
+  .labControls, .labControls label, .experimentHint, .lab form ~ :is(h2,p,details),
+  .reportLibrary :is(.saved, .empty), .metrics, .summary, .evidence, .lead, .diagnosis,
+  [data-slot='tabs-content'][data-state='active'], .incidentTimeline,
+  main [role='alert'], .modelHint, .plan, details[open] > :not(summary) {
+    animation: panelEnter .34s var(--enter) backwards;
+  }
+  .workspaceIcon, .healthPanel h2::before { animation: focusSignal .85s ease-out .28s; }
+  .opsLogin > :nth-child(2), .evidencePane, .labControls, .reportLibrary .empty,
+  .summary, .reportLibrary .saved:nth-child(3) { animation-delay: .065s; }
+  .reportIllustration::before, .reportIllustration::after {
+    animation: spreadReports .52s var(--enter) .2s backwards;
+  }
+  @keyframes spreadReports { from { transform: rotate(0); } }
+  .experimentPicker button[aria-pressed='true'] svg,
+  .sourceTabs [data-state='active'] svg, .casePicker button[aria-pressed='true'],
+  .opsTabs button[aria-pressed='true'], .replaySignal > :is(span, time) {
+    animation: panelEnter .25s var(--enter);
+  }
+  .question, .message, .refList, .evidenceRow, .serviceLinks > div,
+  .healthItem, .sourceLinks > button {
+    animation: panelEnter .3s var(--enter) backwards;
+  }
+  .question + .message, .sourceLinks > :nth-child(2),
+  .healthItem:nth-of-type(2), .evidenceRow:nth-child(2) { animation-delay: .06s; }
+  .refList, .sourceLinks > :nth-child(3), .healthItem:nth-of-type(3),
+  .evidenceRow:nth-child(3) { animation-delay: .12s; }
+  .healthItem:nth-of-type(4), .evidenceRow:nth-child(4) { animation-delay: .18s; }
+  .serviceLinks .selectedPath svg, .traceLinks svg { animation: followCall .52s var(--enter); }
+  .loadingIcon, .pageLoading svg, .operations[aria-busy='true'] .lucide-refresh-cw {
+    animation: turnIcon .9s linear infinite;
+  }
+  .healthStrip i {
+    animation: riseBar .38s var(--enter) calc(var(--step) * 18ms) backwards;
+    transform-origin: bottom;
+    transition: background-color .25s;
+  }
+  .evidence .bar i { animation: drawBar .5s var(--enter); transform-origin: left; }
+  .healthStrip i:hover { transform: scaleY(1.1); }
+  .columns svg { transition: transform .23s var(--enter); }
+  #root dialog[open] { animation: panelEnter .25s var(--enter); }
+  #root dialog[open]::backdrop { animation: fadeIn .2s; }
+  header button, main :is(button, select, input, textarea, a, .zone, .evidenceRow, .saved, .composer,
+    .serviceLinks strong, .opsBlock, .healthStrip i) {
+    transition: background-color .2s, border-color .2s, box-shadow .2s, color .16s,
+      transform .22s var(--enter);
+  }
+  .sourceLinks svg:last-child, .headingActions .lucide-arrow-right, .saved .lucide-arrow-up-right {
+    transition: transform .22s var(--enter);
+  }
+  .sourceLinks button:hover svg:last-child, .headingActions button:hover .lucide-arrow-right {
+    transform: translateX(4px);
+  }
+  .saved button:hover .lucide-arrow-up-right { transform: translate(2px,-2px); }
+  @media (hover:hover) {
+    main :is(.example, .incidentLink, .saved, .quick button, .sourceLinks button, button.primary):hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 18px #15113916;
+    }
+  }
+  main button:active:not(:disabled,.columns) { transform: scale(.98); }
+  .composer:focus-within, .opsBlock:focus-within, .labControls:focus-within {
+    border-color: color-mix(in srgb, var(--focus-line) 55%, var(--line));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root :is(button, input, select, textarea, .zone, .evidenceRow, .composer) {
+    transition: none;
+  }
+}

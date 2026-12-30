@@ -102,7 +102,7 @@ function Upload({ index, file, setFile, busy, picker, invalid, onImport }) {
   )
 }
 
-export default function Investigate({ open, help, active, ask }) {
+export default function Investigate({ open, help, active, ask, source: tab, setSource: setTab }) {
   const [files, setFiles] = useState([null, null])
   const [selected, setMapping] = useState(null)
   const baselinePicker = useRef(null)
@@ -190,7 +190,7 @@ export default function Investigate({ open, help, active, ask }) {
         <h2>Investigate a failure</h2>
         <p>Compare model inputs, trace a failed build or inspect an error log.</p>
       </div>
-      <Diagnostics>
+      <Diagnostics tab={tab} setTab={setTab}>
         <section className="workspace">
           <div className="pair">
             {files.map((file, i) => (

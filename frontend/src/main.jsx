@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './theme.css'
 import App from './App.jsx'
 import './workspace.css'
+import './workspaceMotion.css'
 
 const query = new URLSearchParams(window.location.search)
 const code = query.get('code')

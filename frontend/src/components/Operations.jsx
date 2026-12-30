@@ -1,9 +1,10 @@
+import WorkspaceHeading from './WorkspaceHeading'
 import TeamSpaces from './TeamSpaces'
 import { githubPopup } from '../analysis/githubPopup'
 import ActivityFeed from './ActivityFeed'
 import WorkspaceSettings from './WorkspaceSettings'
 import { useCallback, useState, useEffect, useRef } from 'react'
-import { Activity, ArrowRight, ArrowUpRight, LockKeyhole, RefreshCw } from 'lucide-react'
+import { Activity, ArrowRight, ArrowUpRight, LockKeyhole, RefreshCw, Table2, Workflow, Terminal, ScanLine } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -248,16 +249,20 @@ export default function Operations({ active, investigate }) {
   if (!data)
     return (
       <div className="operations">
-        <h1>Operations</h1>
-        <p>Follow a production failure from the first alert to verified recovery.</p>
+        <WorkspaceHeading
+          title="Operations"
+          icon={Activity}
+          description="Follow a production failure from the first alert to verified recovery."
+        />
         <div className="opsLogin">
           <form className="opsBlock" onSubmit={connect}>
             <LockKeyhole />
             <h2>Open your workspace</h2>
+            <p>Invited team members can sign in with GitHub.</p>
             <Button type="button" variant="outline" disabled={busy} onClick={() => perform(githubLogin)}>
               Sign in with GitHub
             </Button>
-            <p>For invited team members. Owners and team responders can enter a workspace key below.</p>
+            <div className="keyDivider">or use a workspace key</div>
 
             <label>
               Workspace key
@@ -277,16 +282,20 @@ export default function Operations({ active, investigate }) {
             {error && <p role="alert">{error}</p>}
           </form>
           <div className="opsBlock">
-            <Activity />
+            <ScanLine />
             <h2>Investigate without a key</h2>
-            <p>
-              Compare datasets, inspect GitHub Actions or analyze an application trace. The public tools
-              work independently of the private workspace.
-            </p>
-            <Button variant="outline" onClick={investigate}>
-              Open investigation
-              <ArrowRight />
-            </Button>
+            <p>Choose a source to start a one-time investigation.</p>
+            <div className="sourceLinks">
+              {[
+                ['datasets', Table2, 'Compare datasets'],
+                ['github', Workflow, 'Inspect GitHub Actions'],
+                ['logs', Terminal, 'Analyze error logs'],
+              ].map(([id, Icon, label]) => (
+                <button key={id} onClick={() => investigate(id)}>
+                  <Icon /> {label} <ArrowRight />
+                </button>
+              ))}
+            </div>
             <p>
               <a
                 href="https://github.com/splash0047/Ai-Root-causeAnalyzer/blob/main/docs/operations.md"
@@ -302,8 +311,7 @@ export default function Operations({ active, investigate }) {
     )
   return (
     <div className="operations" aria-busy={busy}>
-      <div className="opsRow">
-        <h1>Operations</h1>
+      <WorkspaceHeading title="Operations" icon={Activity} description={data.actor?.login + ' · ' + data.actor?.role}>
         <Button
           variant="outline"
           disabled={busy}
@@ -317,13 +325,10 @@ export default function Operations({ active, investigate }) {
           <RefreshCw />
           Refresh
         </Button>
-        <small>
-          {data.actor?.login} · {data.actor?.role}
-        </small>
         <Button variant="ghost" disabled={busy} onClick={disconnect}>
           Disconnect
         </Button>
-      </div>
+      </WorkspaceHeading>
       <div className="opsTabs">
         {[
           'Incidents',
