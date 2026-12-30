@@ -51,9 +51,9 @@ export default function TraceReplay({ item }) {
         </small>
       </div>
       <div className="replaySignal" aria-live="polite">
-        <time>{timeLabel(event.at)}</time>
+        <time key={index}>{timeLabel(event.at)}</time>
         <strong>{event.service}</strong>
-        <span>{event.signal || event.kind}</span>
+        <span key={'signal-' + index}>{event.signal || event.kind}</span>
       </div>
       {end > 0 && (
         <>

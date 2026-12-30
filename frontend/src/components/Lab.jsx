@@ -1,6 +1,14 @@
+import WorkspaceHeading from './WorkspaceHeading'
 import { useState } from 'react'
-import { Play } from 'lucide-react'
+import { Play, FlaskConical, History, Layers, ChartNoAxesColumn, SlidersHorizontal, LoaderCircle } from 'lucide-react'
 import { request } from '../api'
+
+const experiments = [
+  ['Simulator', SlidersHorizontal, 'Inject a failure into a synthetic batch and inspect the diagnosis.'],
+  ['Ablation', Layers, 'Compare diagnostic performance with individual checks removed.'],
+  ['Benchmark', ChartNoAxesColumn, 'Run the built-in test cases and compare results and latency.'],
+  ['API history', History, 'Review recent diagnoses and record whether the findings were accurate.'],
+]
 
 const features = [
   'credit_score',
@@ -73,11 +81,11 @@ export default function Lab() {
   const options = features.map((f) => <option key={f}>{f}</option>)
   return (
     <div className="lab">
-      <h1>Model lab</h1>
-      <p>
-        Test the synthetic loan classifier or review API runs. This separate workspace requires a running
-        backend. Your CSV files stay out of the lab.
-      </p>
+      <WorkspaceHeading
+        title="Model lab"
+        icon={FlaskConical}
+        description="Test the synthetic loan classifier or review API runs. Your uploaded datasets stay separate."
+      />
       <form
         onSubmit={run}
         onChange={() => {
@@ -85,15 +93,26 @@ export default function Lab() {
           setError('')
         }}
       >
-        <fieldset disabled={busy}>
-          <label>
-            Experiment
-            <select value={mode} onChange={(e) => setMode(e.target.value)}>
-              {['Simulator', 'Ablation', 'Benchmark', 'API history'].map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
+        <fieldset className="labControls" disabled={busy} aria-busy={busy}>
+          <div className="experimentPicker" role="group" aria-label="Experiment">
+            {experiments.map(([name, Icon]) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={mode === name}
+                onClick={() => {
+                  if (mode === name) return
+                  setMode(name)
+                  setData(null)
+                  setError('')
+                  setFix(null)
+                }}
+              >
+                <Icon /> {name}
+              </button>
+            ))}
+          </div>
+          <p key={mode} className="experimentHint">{experiments.find(([name]) => name === mode)[2]}</p>
           {mode === 'Simulator' && (
             <>
               <label>
@@ -154,14 +173,14 @@ export default function Lab() {
             <input
               type="password"
               autoComplete="off"
-              placeholder="If required"
+              placeholder="Enter API key"
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
           </label>
           <button className="primary">
-            <Play />
-            {busy ? 'Working…' : mode === 'API history' ? 'Refresh' : 'Run'}
+            {busy ? <LoaderCircle className="loadingIcon" /> : <Play />}
+            {busy ? 'Working…' : mode === 'API history' ? 'Refresh' : 'Run experiment'}
           </button>
         </fieldset>
       </form>

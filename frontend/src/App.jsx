@@ -1,15 +1,16 @@
-import Health from './components/Health'
+import WorkspaceHeading from './components/WorkspaceHeading'
 import { Toaster, toast } from 'sonner'
 import { base } from './api'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BookOpen, FlaskConical, FolderClosed, ScanLine, X, Trash2, ArrowUpRight } from 'lucide-react'
 import Investigate from './components/Investigate'
 
 import Operations from './components/Operations'
-import { Activity, MessageSquareText, Moon, Sun } from 'lucide-react'
+import { Activity, MessageSquareText, Moon, Sun, Plus, FileChartColumn, LoaderCircle } from 'lucide-react'
 import Assistant from './components/Assistant'
 
 const Report = lazy(() => import('./components/Report'))
+const Health = lazy(() => import('./components/Health'))
 const Lab = lazy(() => import('./components/Lab'))
 
 const storageKey = 'rootcause.reports.v1'
@@ -22,35 +23,69 @@ function loadReports() {
   }
 }
 
+const destinations = {
+  Investigate: '',
+  'Ask Rootcause': '#ask',
+  Reports: '#reports',
+  ...(base && { Operations: '#incidents', 'Model lab': '#lab', Status: '#status' }),
+}
+
+function initialPage() {
+  if (base && location.hash.startsWith('#incidents/')) return 'Operations'
+  return Object.keys(destinations).find((key) => destinations[key] === location.hash) || 'Investigate'
+}
+
+function Loading({ children }) {
+  return <p role="status" className="pageLoading"><LoaderCircle />{children}</p>
+}
+
 export default function App() {
-  const [page, setPage] = useState(
-    base && location.hash === '#status'
-      ? 'Status'
-      : base && location.hash.startsWith('#incidents')
-        ? 'Operations'
-        : location.hash === '#ask'
-          ? 'Ask Rootcause'
-          : 'Investigate',
-  )
+  const [page, setPage] = useState(initialPage)
+  const main = useRef(null)
+  const navigation = useRef(null)
+  const [source, setSource] = useState('datasets')
+  useEffect(() => {
+    document.title = page === 'Investigate' ? 'Rootcause — Failure diagnostics' : page + ' · Rootcause'
+  }, [page])
   const [night, setNight] = useState(() => document.documentElement.classList.contains('night'))
   const [returnPage, setReturnPage] = useState('Investigate')
   const [report, setReport] = useState(null)
   const [reports, setReports] = useState(loadReports)
   const [error, setError] = useState('')
   const guide = useRef(null)
+  // Follow the actual button widths as fonts load, report counts change and labels collapse.
+  useLayoutEffect(() => {
+    const nav = navigation.current
+    const current = nav.querySelector('[aria-current]')
+    const position = () => {
+      if (!current) return
+      nav.style.setProperty('--tab-x', current.offsetLeft + 'px')
+      nav.style.setProperty('--tab-y', current.offsetTop + 'px')
+      nav.style.setProperty('--tab-w', current.offsetWidth + 'px')
+      nav.style.setProperty('--tab-h', current.offsetHeight + 'px')
+    }
+    position()
+    const observer = new ResizeObserver(position)
+    observer.observe(nav)
+    nav.querySelectorAll('button').forEach((button) => observer.observe(button))
+    return () => observer.disconnect()
+  }, [page, reports.length])
   function go(next) {
     setError('')
     setPage(next)
-    const target =
-      next === 'Status'
-        ? '#status'
-        : next === 'Ask Rootcause'
-          ? '#ask'
-          : next === 'Operations'
-            ? '#incidents'
-            : ''
+    const target = destinations[next] || ''
+    main.current?.focus({ preventScroll: true })
     window.history.replaceState({}, '', window.location.pathname + window.location.search + target)
     window.scrollTo(0, 0)
+  }
+  function startInvestigation(tab) {
+    setSource(tab)
+    go('Investigate')
+    requestAnimationFrame(() => {
+      const tools = document.getElementById('investigation-tools')
+      tools?.focus({ preventScroll: true })
+      tools?.scrollIntoView({ block: 'start' })
+    })
   }
   function open(item) {
     setReturnPage(page)
@@ -69,20 +104,21 @@ export default function App() {
   }
   return (
     <>
-      <Toaster closeButton position="bottom-center" />
+      <Toaster theme={night ? 'dark' : 'light'} closeButton position="bottom-center" />
       {page === 'Investigate' && (
         <div aria-hidden="true" className="sky">
           <div className="beam" />
           <div className="particles" />
         </div>
       )}
+      {page !== 'Investigate' && <div className="workspaceGlow" aria-hidden="true" />}
       <header>
         <div className="wrap top">
           <button className="brand plain" onClick={() => go('Investigate')}>
             <img src="./favicon.svg" alt="" width="30" height="30" />
             Rootcause
           </button>
-          <nav>
+          <nav aria-label="Main navigation" ref={navigation}>
             {[
               ['Investigate', ScanLine, 'Inspect'],
               ['Ask Rootcause', MessageSquareText, 'Ask'],
@@ -126,13 +162,15 @@ export default function App() {
           </button>
         </div>
       </header>
-      <main className="wrap">
+      <main className="wrap" data-page={page} ref={main} tabIndex={-1}>
         {error && <p role="alert">{error}</p>}
         <div hidden={page !== 'Ask Rootcause'}>
           <Assistant connect={() => go(base ? 'Operations' : 'Investigate')} />
         </div>
         <div hidden={page !== 'Investigate'}>
           <Investigate
+            source={source}
+            setSource={setSource}
             ask={() => go('Ask Rootcause')}
             open={open}
             help={() => guide.current.showModal()}
@@ -140,7 +178,7 @@ export default function App() {
           />
         </div>
         {page === 'Report' && (
-          <Suspense fallback={<p>Loading report…</p>}>
+          <Suspense fallback={<Loading>Loading report…</Loading>}>
             <Report
               key={report.id}
               report={report}
@@ -152,24 +190,34 @@ export default function App() {
           </Suspense>
         )}
         {page === 'Reports' && (
-          <>
-            <h1>Saved reports</h1>
-            <p>
-              Stored only in this browser. Reports include column names, category values and group
-              statistics.
-            </p>
+          <section className="reportLibrary">
+            <WorkspaceHeading
+              title="Saved reports"
+              icon={FolderClosed}
+              description="Reports stay in this browser and may include column names, category values and group statistics."
+            >
+              {reports.length > 0 && (
+                <button className="primary" onClick={() => startInvestigation('datasets')}>
+                  <Plus /> New investigation
+                </button>
+              )}
+            </WorkspaceHeading>
             {!reports.length && (
               <div className="empty">
-                <FolderClosed size={28} />
+                <div className="reportIllustration" aria-hidden="true">
+                  <FileChartColumn />
+                </div>
                 <h2>No saved reports</h2>
-                <p>Run a comparison and select Save report to find it here.</p>
-                <button onClick={() => go('Investigate')}>New investigation</button>
+                <p>Compare two datasets or try an example, then select <b>Save report</b>.</p>
+                <button className="primary" onClick={() => startInvestigation('datasets')}>
+                  <Plus /> New investigation
+                </button>
               </div>
             )}
             {reports.map((item) => (
               <div className="row saved" key={item.id}>
                 <button className="plain" onClick={() => open(item)}>
-                  {item.name}
+                  <FileChartColumn /> {item.name}
                   <ArrowUpRight />
                 </button>
                 <small>{new Date(item.date).toLocaleString()}</small>
@@ -186,19 +234,23 @@ export default function App() {
                 </button>
               </div>
             ))}
-          </>
+          </section>
         )}
         {base && (
           <div hidden={page !== 'Operations'}>
-            <Operations active={page === 'Operations'} investigate={() => go('Investigate')} />
+            <Operations active={page === 'Operations'} investigate={startInvestigation} />
           </div>
         )}
         {page === 'Model lab' && (
-          <Suspense fallback={<p>Loading model lab…</p>}>
+          <Suspense fallback={<Loading>Loading model lab…</Loading>}>
             <Lab />
           </Suspense>
         )}
-        {base && page === 'Status' && <Health />}
+        {base && page === 'Status' && (
+          <Suspense fallback={<Loading>Loading status…</Loading>}>
+            <Health />
+          </Suspense>
+        )}
         {base && page !== 'Status' && (
           <div className="statusFoot">
             <a

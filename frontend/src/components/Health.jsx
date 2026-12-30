@@ -1,4 +1,6 @@
+import WorkspaceHeading from './WorkspaceHeading'
 import { useEffect, useState } from 'react'
+import { Activity, RefreshCw } from 'lucide-react'
 import { base } from '../api'
 import { Button } from './ui/button'
 
@@ -39,8 +41,7 @@ export default function Health() {
   }
   return (
     <section className="operations">
-      <div className="opsRow">
-        <h1>Service status</h1>
+      <WorkspaceHeading title="Service status" icon={Activity} description="Backend readiness and the last 24 hours of monitoring.">
         <Button
           variant="outline"
           onClick={() => {
@@ -48,11 +49,11 @@ export default function Health() {
             setRefresh(refresh + 1)
           }}
         >
-          Check again
+          <RefreshCw className={!data ? 'loadingIcon' : undefined} /> Check again
         </Button>
-      </div>
+      </WorkspaceHeading>
       <section className="healthPanel opsBlock" aria-live="polite">
-        <h2>{data ? labels[data.status] : 'Checking backend…'}</h2>
+        <h2 data-health={data?.status}>{data ? labels[data.status] : 'Checking backend…'}</h2>
         {data && <time>Checked {new Date(data.at).toLocaleString()} · Refreshes every minute</time>}
         {data &&
           data.status !== 'unreachable' &&
@@ -79,9 +80,10 @@ export default function Health() {
               role="img"
               aria-label={data.hours.map((h) => h.count + ' checks, ' + h.failed + ' failed').join('. ')}
             >
-              {data.hours.map((h) => (
+              {data.hours.map((h, i) => (
                 <i
                   key={h.start}
+                  style={{ '--step': i }}
                   title={
                     new Date(h.start * 1000).toLocaleString() +
                     ' · ' +

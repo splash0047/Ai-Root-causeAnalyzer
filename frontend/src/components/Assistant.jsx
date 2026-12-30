@@ -1,3 +1,4 @@
+import WorkspaceHeading from './WorkspaceHeading'
 import TraceReplay from './TraceReplay'
 import { lazy, Suspense } from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -235,7 +236,10 @@ function Conversation({ item }) {
                           onClick={() => {
                             setHighlight(id)
                             evidence.current.get(id)?.focus({ preventScroll: true })
-                            evidence.current.get(id)?.scrollIntoView({ block: 'nearest' })
+                            evidence.current.get(id)?.scrollIntoView({
+                              block: 'nearest',
+                              behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+                            })
                           }}
                         >
                           {id}
@@ -404,16 +408,15 @@ export default function Assistant({ connect }) {
   const item = exampleIncident(id)
   return (
     <div className="askPage">
-      <div className="opsRow">
-        <h1>Ask Rootcause</h1>
+      <WorkspaceHeading
+        title="Ask Rootcause"
+        icon={MessageSquareText}
+        description="Explore a sample case, or open an incident, log or report to ask about your own evidence."
+      >
         <Button variant="outline" onClick={connect}>
           Open workspace <ArrowRight />
         </Button>
-      </div>
-      <p>
-        Try a sample investigation. For your own data, open an incident, error log or comparison and
-        select Ask Rootcause.
-      </p>
+      </WorkspaceHeading>
       <div className="casePicker">
         <span>Sample case</span>
         {examples.map((e, i) => (
