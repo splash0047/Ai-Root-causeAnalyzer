@@ -13,7 +13,7 @@ from typing import Literal
 from app.config import settings
 from app.database import get_db, snapshots
 from .models import Event, Incident, Setting, Task
-from .engine import lock, record, brief, evidence, channels, queue_notice, revision
+from .engine import CAUSE_OPTIONS, first_alert_scores, lock, record, brief, evidence, channels, queue_notice, revision
 from .signals import SOURCES, normalize, digest
 from .github import app_config, save, load, router as github_router
 
@@ -286,6 +286,12 @@ def overview(request: Request, db=Depends(get_db)):
         "open": open_count,
         "critical": critical,
         "mttr": mttr,
+        "first_alert": first_alert_scores(
+            db.query(Incident)
+            .filter(Incident.closed.between(now - 30 * 86400, now))
+            .order_by(Incident.closed.desc())
+            .limit(100)
+        ),
         "recovery": {
             "restored": snapshots.restored,
             "version": snapshots.generation,
@@ -330,6 +336,7 @@ def lookup(db, ident):
 def detail(ident: str, db=Depends(get_db)):
     row = lookup(db, ident)
     result = evidence(db, row)
+    result["cause_options"] = CAUSE_OPTIONS
     result["runbooks"] = [
         book for book in runbooks(db) if book["service"] == row.service
     ]
@@ -355,10 +362,13 @@ class Edit(BaseModel):
     state: Literal["open", "investigating", "resolved"]
     resolution: str = Field("", max_length=600)
     verified: bool = False
+    confirmed_cause: str | None = Field(None, max_length=32)
 
 
 @router.post("/ops/incidents/{ident}")
 def edit(ident: str, body: Edit, request: Request, db=Depends(get_db)):
+    if body.confirmed_cause and (not body.verified or body.confirmed_cause not in CAUSE_OPTIONS):
+        raise HTTPException(422, "Choose a valid cause after verifying recovery.")
     if body.verified and (body.state != "resolved" or not body.resolution.strip()):
         raise HTTPException(
             422, "Describe the resolution and confirm recovery before verification."
@@ -379,6 +389,10 @@ def edit(ident: str, body: Edit, request: Request, db=Depends(get_db)):
             raise HTTPException(409, "A newer incident is active.")
         from .signals import envelope
 
+        prior = row.data.get("confirmed_cause", "")
+        cause = prior if body.confirmed_cause is None else body.confirmed_cause
+        if not body.verified:
+            cause = ""
         event_id = secrets.token_hex(24)
         change = dict(
             actor=request.state.actor["login"],
@@ -386,13 +400,21 @@ def edit(ident: str, body: Edit, request: Request, db=Depends(get_db)):
                 "state": row.state,
                 "owner": row.owner,
                 "resolution": row.resolution,
+                "confirmed_cause": prior,
             },
             state=body.state,
             owner=body.owner.strip(),
             resolution=body.resolution.strip(),
             verified=body.verified,
+            confirmed_cause=cause,
         )
-        row.data = {**row.data, "edit_id": event_id, "auto_recovery": False}
+        row.data = {
+            **row.data,
+            "edit_id": event_id,
+            "auto_recovery": False,
+            "confirmed_cause": cause,
+            "confirmed_at": (time.time() if cause != prior else row.data.get("confirmed_at", 0)) if cause else 0,
+        }
         note = envelope(dict(service=row.service, environment=row.data["environment"]))
         db.add(
             Event(

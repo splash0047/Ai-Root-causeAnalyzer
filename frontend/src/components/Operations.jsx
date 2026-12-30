@@ -14,6 +14,7 @@ import Incident from './Incident'
 function Overview({ data, open, setTab, verify, owner }) {
   const [filter, setFilter] = useState('Active')
   const [search, setSearch] = useState('')
+  const score = data.first_alert
   const entries = data.incidents.filter(
     (row) =>
       (filter === 'All' || (filter === 'Resolved' ? row.closed : !row.closed)) &&
@@ -60,6 +61,24 @@ function Overview({ data, open, setTab, verify, owner }) {
             </Button>
           </div>
         </section>
+      )}
+      {score?.eligible > 0 && (
+        <details className="opsBlock">
+          <summary>
+            First alert accuracy · {score.reviewed
+              ? `${score.correct} of ${score.reviewed} confirmed causes ranked first`
+              : 'Waiting for a confirmed cause'}
+          </summary>
+          <p>
+            {score.reviewed} of {score.eligible} production incidents reviewed · {score.top3} in the
+            top three · {score.abstained} without a prediction among reviewed incidents.
+          </p>
+          <p>
+            Compares the first incoming error with the cause selected at resolution. Includes
+            production alerts with saved predictions from the latest 100 closures in 30 days.
+            Later events and historical suggestions are excluded.
+          </p>
+        </details>
       )}
       {data.failed > 0 && (
         <p role="alert">

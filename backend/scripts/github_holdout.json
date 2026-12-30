@@ -1,0 +1,345 @@
+[
+  {
+    "id": "7fxts6gmq5gr",
+    "date": "2026-08-31",
+    "expected": "provider",
+    "reason": "Model vendor degradation",
+    "sha256": "10780908ab1da5aa5425bbfc95af491986e4ce77ef37e82b10ca944b769da3ac"
+  },
+  {
+    "id": "5bn0vk444m1w",
+    "date": "2026-08-26",
+    "expected": "saturation",
+    "reason": "Concentrated workload delayed storage",
+    "sha256": "e5f1c201c1aa50a6458eb66facaafe04170792fb21ae207a30caf91be13b53ee"
+  },
+  {
+    "id": "tx9qn4khd664",
+    "date": "2026-08-27",
+    "expected": "provider",
+    "reason": "Model service failure outside platform",
+    "sha256": "5be69a86157e588e32a40ef562cf4a3e534c6f0c7d9868a3d41a4ab370182fe8"
+  },
+  {
+    "id": "kfspvrz14xr0",
+    "date": "2026-08-26",
+    "expected": "timeout",
+    "reason": "Repository partition stopped responding in time",
+    "sha256": "740736e356a1c1622a50227a575b43f1ed55295aee6ead8c217d827c250d5bdd"
+  },
+  {
+    "id": "y1t7p9fzrlj2",
+    "date": "2026-08-26",
+    "expected": "saturation",
+    "reason": "Write load exceeded primary throughput",
+    "sha256": "61a209df85f1d924b3884f397d0abbece1ca0e61b35e2d2c1fdc760a96f96a87"
+  },
+  {
+    "id": "lyppgxbq1nyk",
+    "date": "2026-08-24",
+    "expected": "io",
+    "reason": "Device failure on runner assignment node",
+    "sha256": "3c9653020636122ae4a13a7d606349b013247625e7c8700f58b91f8d1acb8fd1"
+  },
+  {
+    "id": "wt3hjqcrczfg",
+    "date": "2026-08-24",
+    "expected": "provider",
+    "reason": "External model degraded",
+    "sha256": "c88420810f51c0013efbb06e8664ef88892b29f4d9bc596c8e8a03c8826e9a5d"
+  },
+  {
+    "id": "wms44hv62t3p",
+    "date": "2026-08-21",
+    "expected": "config",
+    "reason": "Load balancer change activated defect",
+    "sha256": "e8a10e7a1c82d60c7d1d1541f5991c6d8f8e21c5d6f9d53e90fede327872436f"
+  },
+  {
+    "id": "bhbcjn4n3jzp",
+    "date": "2026-08-20",
+    "expected": "database",
+    "reason": "Cloud database lost regional availability",
+    "sha256": "17f0adf6b0ddef9d103deeba551798afdc532270229630cb1f9e3dd479a721b2"
+  },
+  {
+    "id": "gx7js8bd0jpz",
+    "date": "2026-08-18",
+    "expected": "access",
+    "reason": "New certificate was never activated",
+    "sha256": "d77c6b60bcd6caf55373876167f9679a41fe8a49675ba6fc1cdbcd7fd520fdc7"
+  },
+  {
+    "id": "zkxwbgr0cnmx",
+    "date": "2026-08-17",
+    "expected": "application",
+    "reason": "Retry bug amplified client demand",
+    "sha256": "1cb7f443078650fe1d0c01463c17a5e7dc5511d386e7c16d9715f68c099dc247"
+  },
+  {
+    "id": "pf25whpq58hh",
+    "date": "2026-08-13",
+    "expected": "config",
+    "reason": "Temporary setting left in place",
+    "sha256": "f48287eabb73eaab6a12fdff62270f400afde05ec654f573cae7100a71010f58"
+  },
+  {
+    "id": "24t8gsgqx2qb",
+    "date": "2026-08-13",
+    "expected": "provider",
+    "reason": "Model vendor unavailable",
+    "sha256": "bf8dd1329ff93d22429b4e0b5902672c1082759830c299e6b4defb95b9dfc796"
+  },
+  {
+    "id": "k8vbzwqjkxzn",
+    "date": "2026-08-13",
+    "expected": "saturation",
+    "reason": "Deletion workload overwhelmed shared database",
+    "sha256": "c99c1d5c11f7c4ed7fc1263b0c4dbfc42dfdf7a9c79b9883912c2bea8ab6780c"
+  },
+  {
+    "id": "lsvy8xsf0gxv",
+    "date": "2026-08-12",
+    "expected": "saturation",
+    "reason": "Unusual traffic overwhelmed request handlers",
+    "sha256": "d654833aabf1565bba97cb57c08d4cc714cf11b783f73a1a2c382fee41df2021"
+  },
+  {
+    "id": "76t89hbfb09h",
+    "date": "2026-08-12",
+    "expected": "database",
+    "reason": "Migration dropped indexes still in use",
+    "sha256": "2fb4baca0d3177ce2a5171125cde4999897e2b11a61c3b062c15762c427e61d8"
+  },
+  {
+    "id": "vm1w8zq95wkt",
+    "date": "2026-08-11",
+    "expected": "saturation",
+    "reason": "Resource contention at one site",
+    "sha256": "a6022ab49c3c62c279e045a20c365d6ccc7a0edd1606760a5ddae65d7fa193f7"
+  },
+  {
+    "id": "1t7x65n7kvt1",
+    "date": "2026-08-10",
+    "expected": "release",
+    "reason": "Publishing change broke model discovery",
+    "sha256": "11220b9e4c2c21e442d183da15dcccc0f36eda7bf6e5ecb8145a3cb1d273df83"
+  },
+  {
+    "id": "s19bth7wzkf7",
+    "date": "2026-08-10",
+    "expected": "release",
+    "reason": "JavaScript rollout broke token form",
+    "sha256": "ef9ee8321756f23c40ffd019efbbc1cd7d6deef91ff8b84ec6cc6299195badb1"
+  },
+  {
+    "id": "qcvjkzcs7j74",
+    "date": "2026-08-06",
+    "expected": "release",
+    "reason": "Pod replacement during deployment",
+    "sha256": "4d2e1bb8e795f207e7e8dbf446abdef683c5970f3c04d57fef55c1992172dda0"
+  },
+  {
+    "id": "1xqvzyv99skw",
+    "date": "2026-08-06",
+    "expected": "config",
+    "reason": "Configuration reduced deployment capacity",
+    "sha256": "4540f8c312715562b597fa77189a6300a192181b961a3ec46d15456ed7a65101"
+  },
+  {
+    "id": "9wzhl5jr80jt",
+    "date": "2026-08-05",
+    "expected": "config",
+    "reason": "Rate limits applied too broadly",
+    "sha256": "3d56d5b51abbe258a97210ea49a2175cdbf2641f7f352bfbc3b3c7ea47fa6ea3"
+  },
+  {
+    "id": "7s119p1yxttr",
+    "date": "2026-08-03",
+    "expected": "saturation",
+    "reason": "Increased polling exceeded lookup quota",
+    "sha256": "e0675ba246216d0b50bdf69fddd7f3f71529f56b6d02d670ca28f71582676467"
+  },
+  {
+    "id": "sj1tzyrx599x",
+    "date": "2026-08-01",
+    "expected": "provider",
+    "reason": "External model degradation",
+    "sha256": "adfba3545b08079f919f60ec52b51ea264862edd11ef979f654f0560957e9a28"
+  },
+  {
+    "id": "kk183dslzdzd",
+    "date": "2026-08-01",
+    "expected": "provider",
+    "reason": "External model failure",
+    "sha256": "4be315e7792b9288417666bcb7dc2c904100e57233c60462b225c3c9e1b83d3e"
+  },
+  {
+    "id": "9tpgqq1h4bs7",
+    "date": "2026-07-30",
+    "expected": "provider",
+    "reason": "External model failure",
+    "sha256": "7f68a1412dc7df5025e7878d062b53f57a49a4028aaab342fa9f92f4f719d47c"
+  },
+  {
+    "id": "dsrfymph7my0",
+    "date": "2026-07-29",
+    "expected": "provider",
+    "reason": "External model degradation",
+    "sha256": "030f92b4c4e5e7330d89f17ac01069e10c214d0ba06c9f30f1c085b414b8a295"
+  },
+  {
+    "id": "75g5xmzptjqb",
+    "date": "2026-07-29",
+    "expected": "memory",
+    "reason": "Insufficiently sized workers exhausted memory",
+    "sha256": "f98ea898a6ce3e3d8066d68f3e80875cedea20a779f91828a54dd076207964e1"
+  },
+  {
+    "id": "fmmsrcg5x638",
+    "date": "2026-07-27",
+    "expected": "host",
+    "reason": "Isolated unhealthy server group",
+    "sha256": "100d7d2a30ac8d9c5cb245242f2cc2af6adee566401648a7266daaf327f2b117"
+  },
+  {
+    "id": "vv9vvksmj4s9",
+    "date": "2026-07-25",
+    "expected": "provider",
+    "reason": "External model failure",
+    "sha256": "9af85e021e6caf449cce0f603c69542cd7785e32cbe3d5fcd50edcbc19197885"
+  },
+  {
+    "id": "s65j9gslmfm8",
+    "date": "2026-07-25",
+    "expected": "cache",
+    "reason": "Redis region degraded during maintenance",
+    "sha256": "84e09c74e4a39506fd3f30a1f37d60bef9772d4cb757a65684a57effd8cb36dd"
+  },
+  {
+    "id": "jxd617hfwfq8",
+    "date": "2026-07-24",
+    "expected": "database",
+    "reason": "Schema backfill affected pull requests",
+    "sha256": "1728ee106fe588692433474a5fd6d264f0ad0768f3b96c2d5f429445468cba4a"
+  },
+  {
+    "id": "yjysg0xrl67m",
+    "date": "2026-07-24",
+    "expected": "network",
+    "reason": "Loss of paths between zones",
+    "sha256": "217189393bfd27afed1e97ba49d41623cce06dee16c9b7b65f5f9480227334ed"
+  },
+  {
+    "id": "594m87r8sw13",
+    "date": "2026-07-24",
+    "expected": "release",
+    "reason": "Traffic protection update affected legitimate requests",
+    "sha256": "ed47d5f8b63dbb207d79eab233a8c9e3ce66c22879d3b75211d41da322be8eda"
+  },
+  {
+    "id": "zq3c1jst2vkq",
+    "date": "2026-07-23",
+    "expected": "host",
+    "reason": "Worker never returned from maintenance",
+    "sha256": "9ed3c694f19031223634501e30c9e57fadd5bb47fe722b2648fc6f4c9c240ef7"
+  },
+  {
+    "id": "20frdtvv3yg6",
+    "date": "2026-07-22",
+    "expected": "other",
+    "reason": "Unhealthy provisioning dependency",
+    "sha256": "ae9a8c6bf57733e51c8ee3d39553c9079582a691879ca5fe2b072800f4a04a93"
+  },
+  {
+    "id": "g40zcbvchny4",
+    "date": "2026-07-21",
+    "expected": "access",
+    "reason": "Changed SSH validation rejected keys",
+    "sha256": "3e6b742469d3bccb8ab44a879af58f20757f4eb767080aae46251b1f172d2de3"
+  },
+  {
+    "id": "fd7j2mw8xw94",
+    "date": "2026-07-20",
+    "expected": "provider",
+    "reason": "External model failure",
+    "sha256": "b47efd8db5465faf1f3802ad5a63ee72ac965fcbe4a56063af42256e2d4ec239"
+  },
+  {
+    "id": "8vfyvq16hzh9",
+    "date": "2026-07-19",
+    "expected": "access",
+    "reason": "Expired certificate prevented runner connections",
+    "sha256": "d44af1ed27bf2b90aa459d19b237741a39fa7ef2c7d7b4bc69166614d5b893aa"
+  },
+  {
+    "id": "gxycch3076xk",
+    "date": "2026-07-16",
+    "expected": "release",
+    "reason": "Infrastructure change misclassified healthy backends",
+    "sha256": "03c7985b56cd6d8d137dfd145be726362534d47865042e848539c5ba565f12ee"
+  },
+  {
+    "id": "0f6hndclsk21",
+    "date": "2026-07-16",
+    "expected": "provider",
+    "reason": "External inference degradation",
+    "sha256": "54a78135021901bbda44a17c489631da4b0daf12205725cc8fe51b9003f2ac86"
+  },
+  {
+    "id": "d35pngcy6sb9",
+    "date": "2026-07-16",
+    "expected": "provider",
+    "reason": "External search dependency failed",
+    "sha256": "158e006cbb9a9a937cc0556b6c3aca0aa21dc4101243867cd3491cd35a2859ce"
+  },
+  {
+    "id": "ydpk76bj34z8",
+    "date": "2026-07-14",
+    "expected": "release",
+    "reason": "Webhook pipeline rollout lost records",
+    "sha256": "691c3fd01d6927d3ff9f70615e39e2d68d362ec8c6fb256a5ec114a5a23f7db9"
+  },
+  {
+    "id": "dfpfsngcwywf",
+    "date": "2026-07-14",
+    "expected": "saturation",
+    "reason": "Abusive demand consumed available capacity",
+    "sha256": "12d483f53eee9cfa794f10f57895720e1219d42eea6a4ef457b959e1d6fd8e07"
+  },
+  {
+    "id": "q27ttsnp0x4g",
+    "date": "2026-07-13",
+    "expected": "config",
+    "reason": "Stale thresholds scaled service down",
+    "sha256": "e56fccd1bff6942738d823d8841645c6485f881add52574ee6873d795e56e7fa"
+  },
+  {
+    "id": "cstx3v63mklm",
+    "date": "2026-07-09",
+    "expected": "other",
+    "reason": "Provisioning dependency unhealthy",
+    "sha256": "ac7c1b9f2212705dc25e56f687cc5c0c73f3a0347ce3cff33068e1d54d280039"
+  },
+  {
+    "id": "fz9sdc2q008p",
+    "date": "2026-07-07",
+    "expected": "release",
+    "reason": "Recent change produced downstream errors",
+    "sha256": "80257ee0345e34f44761dc8cf657001cb53b59991aab321bb01a00d18fe8c87f"
+  },
+  {
+    "id": "5bnwwg9tzd4q",
+    "date": "2026-07-02",
+    "expected": "saturation",
+    "reason": "Demand exceeded processing capacity",
+    "sha256": "09c09d585a588721f820a7f5d0007bc77fda25be779b97d40bbe84df779a44c9"
+  },
+  {
+    "id": "rl7f90w0n0gq",
+    "date": "2026-07-01",
+    "expected": "cache",
+    "reason": "Cached entitlement persisted across month boundary",
+    "sha256": "b92df976c90aae78baff695859e7f6cce5b17a394b2a341a194aeeb5ad751a9b"
+  }
+]

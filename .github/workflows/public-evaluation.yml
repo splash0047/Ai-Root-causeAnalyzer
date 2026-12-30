@@ -5,7 +5,8 @@ on:
     branches: [main]
     paths:
       - 'backend/scripts/evaluate_public.py'
-      - 'backend/scripts/github_incidents.json'
+      - 'backend/scripts/github_*.json'
+      - 'backend/app/ops/triage.py'
       - 'backend/app/ops/signals.py'
       - 'backend/app/ops/failures.py'
       - '.github/workflows/public-evaluation.yml'
@@ -14,22 +15,23 @@ permissions:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - name: Compare original messages with reviewed categories
         run: |
-          python3 backend/scripts/evaluate_public.py > scores.json
+          for group in holdout additional incidents; do
+            python3 backend/scripts/evaluate_public.py --cohort "$group" > "$group.json"
+          done
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
-          data = json.load(open("scores.json"))
           print("## Public GitHub incident reports")
-          print("The final explanations are retrospective. Only investigation updates are used for early triage.\n")
-          print("| Cohort | Stage | Available | Missing | First match | Abstained |")
-          print("|---|---|---:|---:|---:|---:|")
-          for group in ("development", "additional", "summary"):
-              for stage, row in data[group].items():
-                  print(f"| {group} | {stage} | {row['available']} | {row['missing']} | {row['top1']} | {row['abstained']} |")
+          print("Only July–August was held out. Investigation updates can include late mitigations. Final reports can state the answer.\n")
+          print("| Cohort | Stage | Available | Missing | Top 1 | Top 3 | Incorrect first | Abstained |")
+          print("|---|---|---:|---:|---:|---:|---:|---:|")
+          for group in ("holdout", "additional", "incidents"):
+              for stage, r in json.load(open(group + ".json"))["summary"].items():
+                  print(f"| {group} | {stage} | {r['available']} | {r['missing']} | {r['top1']} | {r['top3']} | {r['incorrect']} | {r['abstained']} |")
           PY

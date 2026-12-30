@@ -14,6 +14,7 @@ export default function Incident({ item, back, save, perform, preview, explain }
     owner: item.owner,
     resolution: item.resolution,
     verified: item.verified,
+    confirmed_cause: item.confirmed_cause || '',
   })
   const [summary, setSummary] = useState('')
   const plan = responsePlan(item)
@@ -134,7 +135,9 @@ export default function Incident({ item, back, save, perform, preview, explain }
           <h2>Previous verified fixes</h2>
           {item.history.map((h) => (
             <p key={h.id}>
-              {new Date(h.closed * 1000).toLocaleDateString()} · {h.resolution}
+              {new Date(h.closed * 1000).toLocaleDateString()} ·{' '}
+              {h.confirmed_cause && item.cause_options?.[h.confirmed_cause] + ' · '}
+              {h.resolution}
             </p>
           ))}
         </div>
@@ -178,7 +181,7 @@ export default function Incident({ item, back, save, perform, preview, explain }
               <select
                 aria-label="Status"
                 value={edit.state}
-                onChange={(e) => setEdit({ ...edit, state: e.target.value, verified: false })}
+                onChange={(e) => setEdit({ ...edit, state: e.target.value, verified: false, confirmed_cause: '' })}
               >
                 <option value="open">Open</option>
                 <option value="investigating">Investigating</option>
@@ -200,10 +203,27 @@ export default function Incident({ item, back, save, perform, preview, explain }
               type="checkbox"
               checked={edit.verified}
               disabled={edit.state !== 'resolved'}
-              onChange={(e) => setEdit({ ...edit, verified: e.target.checked })}
+              onChange={(e) => setEdit({ ...edit, verified: e.target.checked, confirmed_cause: '' })}
             />
             I verified recovery on the affected service
           </label>
+          {edit.verified && item.cause_options && (
+            <label>
+              Confirmed cause (optional)
+              <select
+                value={edit.confirmed_cause}
+                onChange={(e) => setEdit({ ...edit, confirmed_cause: e.target.value })}
+              >
+                <option value="">Cause still uncertain</option>
+                {Object.entries(item.cause_options)
+                  .sort(([, a], [, b]) => a.localeCompare(b))
+                  .map(([code, title]) => (
+                    <option key={code} value={code}>{title}</option>
+                  ))}
+              </select>
+              <small>Choose only a verified cause. Two matching diagnoses can guide a future alert.</small>
+            </label>
+          )}
           <Button>Save incident</Button>
         </form>
       )}

@@ -798,3 +798,115 @@ def test_teams_queries_are_scoped_to_sender_and_channel(admin, monkeypatch):
     assert "Memory exhausted" in post("why " + ident).json()["text"]
     assert "UTC" in post("timeline " + ident).json()["text"]
     assert "private sample" not in post("next " + ident).json()["text"]
+
+
+@pytest.mark.parametrize(
+    "second, expected", [("pool", "pool"), ("cache", "unknown"), ("", "unknown")]
+)
+def test_operator_confirmed_history(admin, second, expected):
+    headers = credential(admin, "events")
+
+    def incident(message="Job stopped", key="alert", environment="production"):
+        event = dict(
+            service="worker", message=message, key=key, environment=environment
+        )
+        result = admin.post(
+            "/hooks/events",
+            headers={**headers, "Idempotency-Key": str(time.time_ns())},
+            json=event,
+        )
+        assert result.status_code == 200, result.text
+        path = "/ops/incidents/" + result.json()["incidents"][0]
+        return path, admin.get(path).json()
+
+    previous = []
+    for cause in ("pool", second):
+        path, detail = incident()
+        assert detail["hypotheses"][0]["code"] == "unknown"
+        assert "unknown" not in detail["cause_options"]
+        form = dict(
+            revision=detail["revision"],
+            state="resolved",
+            verified=True,
+            resolution="Verified after replay",
+            confirmed_cause=cause,
+        )
+        for invalid in (
+            {"confirmed_cause": "bogus"},
+            {"verified": False, "confirmed_cause": "pool"},
+        ):
+            assert admin.post(path, json={**form, **invalid}).status_code == 422
+        assert admin.post(path, json=form).status_code == 200
+        assert admin.get(path).json()["confirmed_cause"] == cause
+        previous.append(detail["id"])
+
+    path, current = incident()
+    hint = current["hypotheses"][0]
+    assert hint["code"] == expected
+    assert not current["verified"] and not current["confirmed_cause"]
+    if expected == "pool":
+        assert hint["history_ids"] == previous[::-1]
+        assert hint["strength"] == "Historical lead"
+        for other in (incident(key="other"), incident(environment="staging")):
+            assert other[1]["hypotheses"][0]["code"] == "unknown"
+        # A correction saved after the current alert cannot be used to explain it.
+        with SessionLocal() as db:
+            row = db.get(Incident, previous[0])
+            old = row.data
+            for patch in (
+                {"confirmed_at": time.time() + 60},
+                {"auto_recovery": True},
+                {"key": ""},
+            ):
+                row.data = {**old, **patch}
+                db.commit()
+                assert admin.get(path).json()["hypotheses"][0]["code"] == "unknown"
+            row.data = old
+            db.commit()
+        assert incident("ENOSPC")[1]["hypotheses"][0]["code"] == "disk"
+        assert admin.get(path).json()["hypotheses"][0]["code"] == "disk"
+
+
+def test_first_alert_scores_preserve_abstentions_and_exclude_staging(admin):
+    headers = credential(admin, "events")
+
+    def send(key, msg, env="production"):
+        result = admin.post(
+            "/hooks/events",
+            headers=headers,
+            json=dict(service="cart", key=key, message=msg, environment=env),
+        )
+        return "/ops/incidents/" + result.json()["incidents"][0]
+
+    def close(path):
+        r = admin.post(
+            path,
+            json=dict(
+                revision=admin.get(path).json()["revision"],
+                state="resolved",
+                verified=True,
+                resolution="Verified after replay",
+                confirmed_cause="pool",
+            ),
+        )
+        assert r.status_code == 200
+
+    first = send("a", "no details")
+    assert send("a", "pool full") == first
+    close(first)
+    close(send("b", "pool full"))
+    close(send("c", "pool full", "staging"))
+    close(send("d", "network disruption"))
+    score = admin.get("/ops/overview").json()["first_alert"]
+    assert score == dict(eligible=3, reviewed=3, correct=1, top3=1, abstained=1)
+    assert (
+        admin.post(
+            first,
+            json=dict(
+                revision=admin.get(first).json()["revision"], state="investigating"
+            ),
+        ).status_code
+        == 200
+    )
+    assert not admin.get(first).json()["confirmed_cause"]
+    assert admin.get("/ops/overview").json()["first_alert"]["reviewed"] == 2

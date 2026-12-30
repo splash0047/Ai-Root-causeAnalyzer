@@ -9,6 +9,10 @@ from .dependencies import dependency
 from .models import Incident, Event, Task, Setting
 from .signals import CODES, digest, envelope
 
+CAUSE_OPTIONS = {
+    code: title for code, (title, _) in CODES.items()
+    if code not in {"unknown", "upstream"}
+}
 lock = threading.RLock()
 CHANNELS = ("slack", "teams", "discord", "email", "jira", "github")
 
@@ -182,7 +186,8 @@ def record(db, source, rows, delivery, *, commit=True):
                             severity=e["severity"],
                             opened=e["at"],
                             last=e["at"],
-                            data=e,
+                            # Preserve the first received prediction, even an abstention.
+                            data={**e, "initial_codes": list(e["codes"])},
                         )
                         latest[fingerprint] = incident
                         db.add(incident)
@@ -227,6 +232,27 @@ def record(db, source, rows, delivery, *, commit=True):
     }
 
 
+def first_alert_scores(rows):
+    """Prospective signature score. Never re-run the latest rules on past alerts."""
+    eligible = [
+        r for r in rows
+        if r.data.get("environment") == "production"
+        and "initial_codes" in r.data and r.closed and r.state == "resolved"
+    ]
+    labeled = [
+        (r.data["initial_codes"], r.data["confirmed_cause"]) for r in eligible
+        if r.verified and r.data.get("confirmed_cause") in CAUSE_OPTIONS
+        and not r.data.get("auto_recovery")
+    ]
+    return {
+        "eligible": len(eligible),
+        "reviewed": len(labeled),
+        "correct": sum(label in codes[:1] for codes, label in labeled),
+        "top3": sum(label in codes[:3] for codes, label in labeled),
+        "abstained": sum(not codes for codes, _ in labeled),
+    }
+
+
 def brief(row):
     data = row.data
     code = next(iter(data["codes"]), "unknown")
@@ -244,6 +270,7 @@ def brief(row):
         count=row.count,
         owner=row.owner,
         verified=bool(row.verified),
+        confirmed_cause=data.get("confirmed_cause", "") if row.verified else "",
         resolution=row.resolution,
     )
 
@@ -341,12 +368,32 @@ def evidence(db, incident):
         )
     if upstream and not path and signals:
         hypotheses.append(hypotheses.pop(0))
-    if deployment:
+    if deployment and "release" not in {h["code"] for h in hypotheses}:
         add(
             "release",
             f"Release {deployment.data['release'] or 'unknown'} preceded the first failure by {int(start - deployment.at)} s. Verify against the previous release.",
             "Time correlation",
         )
+    # An explicit recurring alert key is essential. Two generic "unknown"
+    # incidents or a pair of automatic recoveries cannot establish a precedent.
+    if not hypotheses and data.get("key") and observed_errors:
+        precedents = [
+            h for h in history
+            if h.closed >= start - 90 * 86400 and h.data.get("key") == data["key"]
+            and h.data.get("environment") == data["environment"]
+            and h.data.get("confirmed_cause") in CAUSE_OPTIONS
+            and not h.data.get("auto_recovery")
+            and 0 < h.data.get("confirmed_at", 0) < start
+        ]
+        labels = {h.data["confirmed_cause"] for h in precedents}
+        if len(precedents) >= 2 and len(labels) == 1:
+            add(
+                labels.pop(),
+                f"Operators confirmed this cause in {len(precedents)} recent incidents with "
+                "the same alert key. Check whether it applies again. The current cause is unverified.",
+                "Historical lead",
+            )
+            hypotheses[-1]["history_ids"] = [h.id for h in precedents]
     if not hypotheses:
         add(
             "unknown",

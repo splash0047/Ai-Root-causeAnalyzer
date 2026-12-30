@@ -147,6 +147,7 @@ export function sources(item) {
     })),
     ...item.history.map((h, i) => ({
       kind: 'history',
+      id: h.id,
       ref: 'H' + (i + 1),
       text: 'Previous resolution · ' + h.resolution,
     })),
@@ -214,7 +215,9 @@ export function answer(item, question, previous = []) {
   const anchor =
     errors.find((e) => first.anchor_id && e.id === first.anchor_id) ||
     errors.findLast((e) => e.service === item.service)
-  const refs = [match, anchor, ...errors.filter((e) => e.service === item.service)].filter(Boolean)
+  const refs = first.history_ids
+    ? history.filter((h) => first.history_ids.includes(h.id))
+    : [match, anchor, ...errors.filter((e) => e.service === item.service)].filter(Boolean)
   const respond = (text, events = refs, topic = 'cause') => ({
     text,
     refs: [...new Set(events.map((e) => e.ref))].slice(0, 5),

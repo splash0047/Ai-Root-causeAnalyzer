@@ -160,7 +160,7 @@ flowchart TD
 | False alerts on healthy control events | 0 of 6 |
 | Replayed deliveries ignored | 3 of 3 |
 
-A separate stress test repeats 20 fault descriptions across ten log formats and noise conditions. The expected cause ranked first in **169 of 200** variants and in the top three in **180 of 200**. The ranker returned an inconclusive result for 18. The inputs overlap by design. This test measures the incident ranker, independently of the optional language model.
+A separate stress test repeats 20 fault descriptions across ten log formats and noise conditions. The expected cause ranked first in **170 of 200** variants and in the top three in **180 of 200**. The ranker returned an inconclusive result for 18. The inputs overlap by design. This test measures the incident ranker, independently of the optional language model.
 
 Run [the evaluation](backend/scripts/evaluate_incidents.py) with `python backend/scripts/evaluate_incidents.py`. CI checks the fixture results and verified recovery. These small, synthetic cases measure regressions in the implementation. Production accuracy needs independently labeled incidents.
 
@@ -179,7 +179,9 @@ This controlled test verifies a known injected fault. Real incidents require con
 
 ### Production incident evaluation
 
-[Replay 44 public GitHub incidents](docs/public-evaluation.md) with `python backend/scripts/evaluate_public.py`. The evaluation keeps investigation updates separate from final explanations. The classifier matched the assigned category for **4 of 41** incidents with investigation updates and **22 of 44** final reports. It abstained on 34 early cases. A status update often lacks the trace or deployment evidence needed to diagnose an incident.
+[Replay 126 public GitHub reports](docs/public-evaluation.md) across three cohorts. On 49 reports held out from rule development, the engine matched **9 of 47** available investigation records, gave one wrong first choice and abstained on 37. The previous version had the same early result. Final report matches rose from **7 to 10 of 49**. Final explanations often reveal the answer, so these scores are reported separately.
+
+For a workspace-specific check, resolve an incident, verify recovery and optionally select the confirmed cause. **First alert accuracy** compares the original prediction with that choice. If two recent confirmations agree on the same alert key, service and environment, a recurrence without direct evidence can suggest a next check and cite the earlier fixes. [How the workspace learns from reviews](docs/public-evaluation.md#workspace-feedback).
 
 The repository monitor checks for overlapping GitHub Actions disruptions without sending repository names or credentials to GitHub Status. Overlap is a lead to investigate.
 
