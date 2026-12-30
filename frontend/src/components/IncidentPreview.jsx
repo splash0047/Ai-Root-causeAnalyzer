@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import './incidentMotion.css'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -7,6 +8,12 @@ import {
   Timer,
   Database,
   Radio,
+  Play,
+  Pause,
+  Cloud,
+  Terminal,
+  Server,
+  GitBranch,
   Sparkles,
   ChevronDown,
 } from 'lucide-react'
@@ -24,10 +31,42 @@ const errors = [
   2, 3, 1, 1, 2, 3, 1, 5, 7, 2, 0, 1, 2, 3, 7, 4, 1, 1, 1, 2, 3, 1, 2, 4, 5, 3, 5, 11, 9, 19, 49,
 ]
 
-function Trend() {
+// The six paths terminate at the edge of the incident panel. They are decorative.
+const routes = [
+  'M 67 51 V 127 Q 67 147 87 167 L 141 221 Q 161 241 161 269 V 350',
+  'M 166 116 V 161 Q 166 181 186 201 L 204 219 Q 224 239 224 265 V 350',
+  'M 41 224 H 61 Q 101 224 101 264 V 350',
+]
+const icons = {
+  left: [GitBranch, Database, Terminal],
+  right: [Cloud, Activity, Server],
+}
+
+function SignalPaths({ side }) {
+  return (
+    <div className={'signalPaths ' + side} aria-hidden="true">
+      <svg viewBox="0 0 260 350" fill="none" preserveAspectRatio="none">
+        {routes.map((d, i) => (
+          <g key={d} style={{ '--delay': -(i * 1.6 + (side === 'left' ? 0.2 : 1.1)) + 's' }}>
+            <path d={d} stroke="currentColor" opacity=".28" />
+            <path className="packet" d={d} pathLength="100" stroke="currentColor" />
+            <path className="packet tip" d={d} pathLength="100" stroke="currentColor" />
+          </g>
+        ))}
+      </svg>
+      {icons[side].map((Icon, i) => (
+        <span key={i}><Icon size={18} strokeWidth={1.7} /></span>
+      ))}
+    </div>
+  )
+}
+
+function Trend({ event }) {
   const [minutes, setMinutes] = useState(15)
   const [index, setIndex] = useState(null)
-  const selected = index ?? minutes
+  // The last two events share the final minute of the sampled series.
+  const offset = Math.round((incident.last - incident.timeline[event].at) / 60)
+  const selected = index ?? minutes - offset
   const time = (i) => clock(incident.last - (minutes - i) * 60).slice(0, 5)
   const x = (i) => (i * 500) / minutes
   const y = (v) => 120 - 1.13 * v
@@ -108,24 +147,29 @@ function Trend() {
               strokeDasharray="3 4"
             />
           ))}
-          <path d={line(pool) + ' V120 H0 Z'} fill="url(#shadePool)" />
-          <path
-            d={'M' + x(selected) + ' 2V120'}
-            stroke="currentColor"
-            opacity=".5"
-            strokeDasharray="2 3"
-          />
-          {[pool, errors].map((serie, i) => (
-            <g key={i} stroke={i ? '#f078b4' : '#998cff'} fill="none" strokeWidth="2.5">
-              <path d={line(serie)} vectorEffect="non-scaling-stroke" />
-              <circle
-                cx={x(selected)}
-                cy={y(serie.at(selected - minutes - 1))}
-                r="4"
-                fill="currentColor"
-              />
-            </g>
-          ))}
+          <g key={minutes} className="plotLines">
+            <path d={line(pool) + ' V120 H0 Z'} fill="url(#shadePool)" />
+            <path
+              d={'M' + x(selected) + ' 2V120'}
+              stroke="currentColor"
+              opacity=".5"
+              strokeDasharray="2 3"
+            />
+            {[pool, errors].map((serie, i) => (
+              <g key={i} stroke={i ? '#f078b4' : '#998cff'} fill="none" strokeWidth="2.5">
+                <path d={line(serie)} vectorEffect="non-scaling-stroke" />
+                {event === i + 1 && index === null && (
+                  <circle className="signalRing" cx={x(selected)} cy={y(serie.at(selected - minutes - 1))} r="5" />
+                )}
+                <circle
+                  cx={x(selected)}
+                  cy={y(serie.at(selected - minutes - 1))}
+                  r="4"
+                  fill="currentColor"
+                />
+              </g>
+            ))}
+          </g>
         </svg>
       </div>
       <div className="axis">
@@ -137,11 +181,40 @@ function Trend() {
   )
 }
 export default function IncidentPreview({ ask, start }) {
-  const [event, setEvent] = useState(1)
-  const current = incident.timeline[event]
+  const sample = useRef(null)
+  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [event, setEvent] = useState(() => paused ? 1 : 0)
+  const [visible, setVisible] = useState(false)
+  const [inspecting, setInspecting] = useState(false)
+
+  useEffect(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)')
+    const onChange = () => {
+      if (motion.matches) setPaused(true)
+    }
+    let inView = false
+    const syncVisibility = () => setVisible(inView && !document.hidden)
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting
+      syncVisibility()
+    })
+    document.addEventListener('visibilitychange', syncVisibility)
+    observer.observe(sample.current)
+    motion.addEventListener('change', onChange)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', syncVisibility)
+      motion.removeEventListener('change', onChange)
+    }
+  }, [])
+
+  const playing = !paused && visible && !inspecting
+  const toggleLabel = paused ? 'Play incident animation' : 'Pause incident animation'
   return (
-    <>
+    <div className="homePreview" data-paused={paused} data-playing={playing}>
       <section className="intro">
+        <SignalPaths side="left" />
+        <SignalPaths side="right" />
         <h1>
           Find the <em>root cause</em>
           <br />
@@ -160,12 +233,20 @@ export default function IncidentPreview({ ask, start }) {
           </button>
         </div>
       </section>
-      <section className="showcase" aria-label="Interactive sample incident">
+      <section ref={sample} className="showcase" aria-label="Interactive sample incident">
         <div className="caseBar">
           <div>
             <Activity />
             <strong>Incident overview</strong>
             <span>Sample data</span>
+            <button
+              className="motionToggle"
+              aria-label={toggleLabel}
+              title={toggleLabel}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? <Play /> : <Pause />}
+            </button>
           </div>
           <button onClick={ask}>
             Open in assistant <ArrowUpRight />
@@ -191,11 +272,31 @@ export default function IncidentPreview({ ask, start }) {
             </div>
           </div>
         </div>
-        <div className="caseCards">
+        <div
+          className="caseCards"
+          onPointerEnter={(e) => {
+            if (e.pointerType === 'mouse') setInspecting(true)
+          }}
+          onPointerLeave={() => setInspecting(false)}
+        >
           <section className="eventCard">
             <h3>Incident timeline</h3>
             {incident.timeline.map((row, i) => (
-              <button key={row.at} onClick={() => setEvent(i)} aria-pressed={i === event}>
+              <button
+                key={row.at}
+                onClick={() => {
+                  setPaused(true)
+                  setEvent(i)
+                }}
+                aria-pressed={i === event}
+              >
+                {i === event && (
+                  <i
+                    aria-hidden="true"
+                    className="stepProgress"
+                    onAnimationEnd={() => setEvent((step) => (step + 1) % incident.timeline.length)}
+                  />
+                )}
                 {i === 0 ? <GitCommitHorizontal /> : i === 1 ? <Database /> : <Timer />}
                 <span>
                   {['Release deployed', 'Pool saturated', 'Request timeout'][i]}
@@ -204,23 +305,26 @@ export default function IncidentPreview({ ask, start }) {
               </button>
             ))}
           </section>
-          <Trend />
-          <section className="leadCard" aria-live="polite">
-            <h3>
-              <Sparkles />
-              {['Deployment', 'Likely cause', 'Impact'][event]}
-            </h3>
-            <strong>{current.signal}</strong>
-            <p>
-              {
-                [
-                  current.release +
-                    ' was released four minutes before the timeout. Check its connection handling.',
-                  lead.reason,
-                  'The checkout request waited for a database connection on the same trace.',
-                ][event]
-              }
-            </p>
+          <Trend event={event} />
+          <section className="leadCard" aria-live={paused ? 'polite' : 'off'}>
+            <div className="leadStack">
+              {incident.timeline.map((row, i) => (
+                <div key={row.at} aria-hidden={event !== i}>
+                  <h3>
+                    <Sparkles />
+                    {['Deployment', 'Likely cause', 'Impact'][i]}
+                  </h3>
+                  <strong>{row.signal}</strong>
+                  <p>
+                    {[
+                      row.release + ' was released four minutes before the timeout. Check its connection handling.',
+                      lead.reason,
+                      'The checkout request waited for a database connection on the same trace.',
+                    ][i]}
+                  </p>
+                </div>
+              ))}
+            </div>
             <button onClick={ask}>
               View evidence <ArrowRight />
             </button>
@@ -230,6 +334,6 @@ export default function IncidentPreview({ ask, start }) {
       <button className="toTools" onClick={start}>
         <ChevronDown /> Investigation tools
       </button>
-    </>
+    </div>
   )
 }

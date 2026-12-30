@@ -23,6 +23,22 @@ with sync_playwright() as p, TemporaryDirectory() as folder:
     for width in (320, 390, 520, 780, 1040, 1260):
         page.set_viewport_size({"width": width, "height": 900})
         assert page.evaluate("document.documentElement.scrollWidth") <= width, width
+    # The sample should advance on its own, then yield to manual inspection.
+    page.mouse.move(1, 1)
+    page.get_by_role("button", name="Pause incident animation").click()
+    expect(page.locator(".stepProgress")).to_have_css("animation-play-state", "paused")
+    page.locator(".eventCard button").first.click()
+    page.get_by_role("button", name="Play incident animation").click()
+    expect(page.locator(".leadCard h3:visible")).to_have_text("Likely cause", timeout=9000)
+    page.locator(".eventCard button").last.click()
+    expect(page.locator(".leadCard h3:visible")).to_have_text("Impact")
+    expect(page.locator(".stepProgress")).to_have_css("animation-play-state", "paused")
+    page.emulate_media(reduced_motion="reduce")
+    page.reload()
+    expect(page.get_by_role("button", name="Play incident animation")).to_be_visible()
+    expect(page.locator(".packet").first).to_be_hidden()
+    page.emulate_media(reduced_motion="no-preference")
+    print("Browser passed animated incident playback and reduced motion")
     for route in ("status", "ask", "incidents"):
         page.goto(URL + "?case=" + route + "#" + route)
         if route == "status":
