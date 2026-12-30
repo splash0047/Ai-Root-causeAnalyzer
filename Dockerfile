@@ -1,4 +1,8 @@
-FROM python:3.10-slim
+FROM python:3.10-slim-trixie
+
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-17 \
+    && rm -rf /var/lib/apt/lists/*
+ENV PATH="/usr/lib/postgresql/17/bin:${PATH}"
 
 RUN useradd -m -u 1000 appuser
 WORKDIR /home/appuser/app
@@ -14,4 +18,4 @@ ENV APP_ENV=production \
     PYTHONPATH=/home/appuser/app/backend \
     DATABASE_URL=sqlite:////home/appuser/app/backend/rca_local.db
 EXPOSE 7860
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["python", "-m", "app.hosted"]

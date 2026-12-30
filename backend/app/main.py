@@ -80,6 +80,9 @@ async def validation_error(_request, exc):
 # ─── Engine Initialization ─────────────────────────────────
 
 # Auto-create tables on startup
+if os.getenv("RCA_HOSTED_PG") == "1":
+    snapshots.initialize(engine, Base.metadata, os.getenv("RCA_VAULT_KEY") or settings.API_KEY,
+                         os.getenv("RCA_REQUIRE_RESTORE") == "1")
 Base.metadata.create_all(bind=engine)
 if snapshots and not snapshots.restored:
     snapshots.save()
@@ -705,6 +708,7 @@ def health_check(request: Request, response: Response, history: bool = False):
         **summary,
         "status": "healthy" if ready else "degraded",
         "worker_alive": worker_ok,
+        "database": engine.dialect.name,
         "release": os.getenv("RCA_DEPLOY_REF", "local"),
         "storage": ("verified" if durable else "unavailable") if snapshots else
                    (("postgres" if worker_ok else "unavailable") if postgres else "local"),

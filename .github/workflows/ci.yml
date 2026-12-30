@@ -104,6 +104,10 @@ jobs:
         bash monitor/sandbox.sh "$RUNNER_TEMP/fixture"
     - name: Build and launch the documented demo
       run: docker compose up -d --build
+    - name: Migrate a legacy archive and restart PostgreSQL in the release image
+      run: |
+        docker run --rm --network none --mount type=bind,source="$PWD/.github/checks/recovery.py",target=/tmp/recovery.py,readonly \
+          "$(docker compose images -q backend)" python /tmp/recovery.py
     - name: Verify trained model is available
       run: |
         for attempt in $(seq 1 30); do

@@ -30,7 +30,12 @@ else:
 
 snapshots = None
 mount = os.getenv("RCA_SNAPSHOT_DIR")
-if mount and engine.dialect.name == "sqlite":
+if os.getenv("RCA_HOSTED_PG") == "1":
+    from app.pg_recovery import PostgresSnapshots
+    if engine.dialect.name != "postgresql" or not mount or not os.getenv("RCA_PG_SOCKET"):
+        raise StorageUnavailable("Start hosted mode through app.hosted.")
+    snapshots = PostgresSnapshots(mount, os.environ["RCA_PG_SOCKET"], os.getenv("RCA_VAULT_KEY") or settings.API_KEY)
+elif mount and engine.dialect.name == "sqlite":
     snapshots = Snapshots(mount, engine.url.database, os.getenv("RCA_VAULT_KEY") or settings.API_KEY)
     snapshots.restore(require_existing=os.getenv("RCA_REQUIRE_RESTORE") == "1")
 

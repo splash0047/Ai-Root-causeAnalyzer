@@ -39,6 +39,9 @@ FAILURES = (
 
 
 class Snapshots:
+    domain = DOMAIN
+    limit = LIMIT
+
     def __init__(self, directory, database, secret):
         if len(secret) < 32 or not Path(directory).is_dir():
             raise StorageUnavailable(
@@ -48,9 +51,9 @@ class Snapshots:
         self.slots = [Path(directory) / f"snapshot-{i}.rca" for i in range(2)]
         self.marker = Path(directory) / "initialized"
         self.cipher = AESGCM(
-            HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=DOMAIN).derive(
-                secret.encode()
-            )
+            HKDF(
+                algorithm=hashes.SHA256(), length=32, salt=None, info=self.domain
+            ).derive(secret.encode())
         )
         self.lock = threading.Lock()
         self.generation = 0
@@ -61,8 +64,8 @@ class Snapshots:
 
     def read(self, slot):
         with slot.open("rb") as stream:
-            data = stream.read(LIMIT + 65536)
-        plain = self.cipher.decrypt(data[:12], data[12:], DOMAIN)
+            data = stream.read(self.limit + 65536)
+        plain = self.cipher.decrypt(data[:12], data[12:], self.domain)
         return int.from_bytes(plain[:8], "big"), zlib.decompress(plain[8:])
 
     def restore(self, *, require_existing=False):
@@ -87,6 +90,11 @@ class Snapshots:
             if require_existing or self.marker.exists():
                 raise StorageUnavailable("Expected recovery volume has no snapshots.")
             return
+        self.install(latest)
+        self.restored = True
+        self.last_verified = time.time()
+
+    def install(self, latest):
         with tempfile.TemporaryDirectory(dir=self.path.parent) as folder:
             candidate = Path(folder) / "restore.db"
             candidate.write_bytes(latest)
@@ -96,8 +104,6 @@ class Snapshots:
             os.replace(candidate, self.path)
             for suffix in ("-wal", "-shm", "-journal"):
                 Path(str(self.path) + suffix).unlink(missing_ok=True)
-        self.restored = True
-        self.last_verified = time.time()
 
     def capture(self):
         # Use the online backup API so readers can continue during the copy.
@@ -127,7 +133,9 @@ class Snapshots:
                 nonce = os.urandom(12)
                 payload = version.to_bytes(8, "big") + zlib.compress(image, 1)
                 target = self.slots[version % 2]
-                target.write_bytes(nonce + self.cipher.encrypt(nonce, payload, DOMAIN))
+                target.write_bytes(
+                    nonce + self.cipher.encrypt(nonce, payload, self.domain)
+                )
                 if self.read(target) != (version, image):
                     raise StorageUnavailable("Snapshot read-back failed.")
                 self.marker.write_text(str(version))
