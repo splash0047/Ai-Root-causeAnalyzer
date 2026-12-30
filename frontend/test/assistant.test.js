@@ -66,3 +66,18 @@ test('answers cite the linked dependency and ignore unrelated branches', () => {
   incident.timeline[1].environment = 'other'
   assert.deepEqual(dependencyLinks(incident), [])
 })
+
+test('a historical lead cites only the matching operator confirmations', () => {
+  const recurrence = {
+    ...item,
+    history: ['one', 'two', 'three'].map((id) => ({ id, resolution: 'Checked ' + id })),
+    hypotheses: [{
+      ...item.hypotheses[0],
+      history_ids: ['one', 'three'],
+      reason: 'Current cause is unverified.',
+    }],
+  }
+  const response = answer(recurrence, 'What caused the problem?')
+  assert.deepEqual(response.refs, ['H1', 'H3'])
+  assert.match(response.text, /unverified/)
+})

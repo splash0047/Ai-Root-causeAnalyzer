@@ -6,6 +6,7 @@ import hashlib
 import re
 import time
 from .failures import INFRASTRUCTURE
+from .triage import CONTEXT, classify
 
 # Each rule includes a concrete check. Do not copy arbitrary log text to notifications.
 RULES = INFRASTRUCTURE + [
@@ -120,15 +121,12 @@ CODES.update(
         "Cause undetermined",
         "Check source telemetry and correlate with a recent change.",
     ),
-    release=(
-        "Recent deployment",
-        "Compare the previous release and verify rollback safety.",
-    ),
     upstream=(
         "Earlier error on the same trace",
         "Inspect the earlier failing service and its dependencies.",
     ),
 )
+CODES.update(CONTEXT)
 MATCHES = [(k, re.compile(pattern, re.I)) for k, pattern, _, _ in RULES]
 SOURCES = {
     "events",
@@ -170,33 +168,7 @@ def stamp(value):
 
 
 def rank(message):
-    found = {}
-    for line in str(message)[-200000:].splitlines():
-        # A report may contain several observations and retrospective mitigations.
-        # Keep a negated symptom from overriding an actual failure.
-        line = re.sub(r"\b(?:no (?:evidence|signs) of|ruled out|did not (?:observe|detect)) [^.;\n]{1,120}", "", line, flags=re.I)
-        if re.search(
-            r"connection restored|connected successfully|retry succeeded", line, re.I
-        ):
-            for code in ("dns", "connection", "timeout"):
-                found.pop(code, None)
-            continue
-        if re.search(r"will retry|retrying|##\[warning\]", line, re.I):
-            continue
-        if "##[error]Process completed" in line:
-            break
-        for k, pattern in MATCHES:
-            if pattern.search(line[:4096]):
-                weight = (
-                    4
-                    if "caused by:" in line.lower()
-                    else 1
-                    if k in ("timeout", "application", "container")
-                    else 2
-                )
-                found[k] = max(weight, found.get(k, 0))
-                break
-    return sorted(found, key=found.get, reverse=True)[:3]
+    return classify(message, MATCHES)
 
 
 def attrs(node):
