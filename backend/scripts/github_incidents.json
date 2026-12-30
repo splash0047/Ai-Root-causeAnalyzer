@@ -1,0 +1,310 @@
+[
+  {
+    "id": "clgx3d626whl",
+    "date": "2026-12-18",
+    "expected": "release",
+    "reason": "Network filtering change",
+    "sha256": "b6e09384b8d140baa650345db8bc01de738dec77c753013200c0320479314dd9"
+  },
+  {
+    "id": "0vblkkm11jp4",
+    "date": "2026-12-17",
+    "expected": "database",
+    "reason": "Database infrastructure failure",
+    "sha256": "7a09ef1b2adb6458afb8d8a5481beff7c5159bbdcebb6d2c5bc0c4a6aeccc49a"
+  },
+  {
+    "id": "d3qyz0m9fr1n",
+    "date": "2026-12-16",
+    "expected": "access",
+    "reason": "Public registry authentication failure",
+    "sha256": "1b32ba25e3e6adfaa17160d35e7376c6735129d087123135eba77a04586b4d0a"
+  },
+  {
+    "id": "3frb6d8ttxj6",
+    "date": "2026-12-13",
+    "expected": "database",
+    "reason": "Slow regional database reads",
+    "sha256": "f8db9a72817eea5f2a59214bed4dbf6db7d99ab95ada00217a6dbfb61458581d"
+  },
+  {
+    "id": "t1q0vzcsl87y",
+    "date": "2026-12-10",
+    "expected": "config",
+    "reason": "Model settings failed to load",
+    "sha256": "0983e858ab85770a137f9bb075b3cc9a61f08a1103ee231005a27c90da8e9114"
+  },
+  {
+    "id": "07jlls0lbzmr",
+    "date": "2026-12-10",
+    "expected": "release",
+    "reason": "Repeated database host tool deployments",
+    "sha256": "525d326c73e957f8737d993f09eaefe6f9aa36f7b0dfb58c909527de2703c51b"
+  },
+  {
+    "id": "b88q5hs9vljn",
+    "date": "2026-12-10",
+    "expected": "dns",
+    "reason": "Regional disruption overwhelmed internal DNS",
+    "sha256": "5bbd406fd6c1c8f87557d520f3a4bcabbe26bdcc37f140e3fb7c3c6b76da84a3"
+  },
+  {
+    "id": "53t083fsgv4t",
+    "date": "2026-12-07",
+    "expected": "pool",
+    "reason": "Connections held by stalled multi-partition work",
+    "sha256": "130279b11cd7b797fbf72979c6ac782fb5dcc2b3335f975037e35889b5d93631"
+  },
+  {
+    "id": "v78mpshn6902",
+    "date": "2026-12-04",
+    "expected": "network",
+    "reason": "Network maintenance and cache reconnects",
+    "sha256": "11bcda5e7587e2939aff0c6f0754af2ac47ff3cf3905381352af1ac159bd076c"
+  },
+  {
+    "id": "1hp0szvgfvx1",
+    "date": "2026-12-03",
+    "expected": "provider",
+    "reason": "Model infrastructure failure",
+    "sha256": "5c74341d73ed03278dd40f825b02f816de1dd31e724c2401edf036bc0b016b67"
+  },
+  {
+    "id": "121bhnw0ptrb",
+    "date": "2026-12-02",
+    "expected": "saturation",
+    "reason": "Retries overloaded a shared dependency",
+    "sha256": "56a6adbdc7cacc2ef2aa485b77e92b46d0a7863bbee6a527ff6264d48d96b225"
+  },
+  {
+    "id": "4vb3myg6142y",
+    "date": "2026-12-02",
+    "expected": "provider",
+    "reason": "External inference service failure",
+    "sha256": "d96e3b7451a58560e9b8493ec86a0d2ba13ab28befa80141cc8dcf5020f8248b"
+  },
+  {
+    "id": "r2ffm5ty5sfc",
+    "date": "2026-12-01",
+    "expected": "pool",
+    "reason": "Database connection starvation after a configuration change",
+    "sha256": "d051142b07b3044f39056516948abfaf2c77a5c7f412cafe31843e9fcc7ec0a4"
+  },
+  {
+    "id": "6j7gctcffjyj",
+    "date": "2026-12-01",
+    "expected": "config",
+    "reason": "Likely cache lifetime misconfiguration",
+    "sha256": "5f027e688197e47de03ea66d39f06420a4cf1d5619dd237dd6d4c8d908319e72"
+  },
+  {
+    "id": "q0dkk20h8d4g",
+    "date": "2026-12-01",
+    "expected": "network",
+    "reason": "Request routing failure",
+    "sha256": "204438bb81f6c3f256fecb90f8e637f490ebadf9274aa72b22ddd13ab9c132c8"
+  },
+  {
+    "id": "0fj57jwq889s",
+    "date": "2026-11-29",
+    "expected": "cache",
+    "reason": "Unresponsive Redis node",
+    "sha256": "a6f643664f50ffe20b05e874054ed666c8496a1065c993fa0d2be35fff7f0f1c"
+  },
+  {
+    "id": "m0wvf9pt3l0l",
+    "date": "2026-11-25",
+    "expected": "saturation",
+    "reason": "Automated traffic exceeded serving capacity",
+    "sha256": "31c2f098398de1096ba7c411ec312226f39fb8c354f05c44a42e75444459a6e2"
+  },
+  {
+    "id": "qn8mfv6q5hlx",
+    "date": "2026-11-25",
+    "expected": "database",
+    "reason": "Write stall followed by connection proxy overload",
+    "sha256": "cb59057772fc97de8370dc20d7d1f031b46bd1b1d189498e92e0c8161443b542"
+  },
+  {
+    "id": "189rrqcfhc75",
+    "date": "2026-11-25",
+    "expected": "saturation",
+    "reason": "Compute overload on cache misses",
+    "sha256": "d8693b563103113dc9e6f135654228d1ad2e09c2488fd7ff7b61892ab73a8b92"
+  },
+  {
+    "id": "m0wx9qml7yjh",
+    "date": "2026-11-25",
+    "expected": "config",
+    "reason": "Incompatible model settings",
+    "sha256": "beb48a3cde250adf1da83c4b4d8deaebb5ff05fbc8321a0936bd5fc5a463a447"
+  },
+  {
+    "id": "d56dzxzzlw0b",
+    "date": "2026-11-24",
+    "expected": "saturation",
+    "reason": "Uncacheable request burst",
+    "sha256": "468c2f504264f2e7ea825d42603a6772f8283e79235cacb48471bd01fc474adc"
+  },
+  {
+    "id": "m310qbkfm3ww",
+    "date": "2026-11-19",
+    "expected": "access",
+    "reason": "Session renewal regression",
+    "sha256": "e7f607992b9cf9e39556ec5ce380cf7a93d6e39b11570839c8cf5b8986b405e0"
+  },
+  {
+    "id": "gp7nhc88bwv9",
+    "date": "2026-11-19",
+    "expected": "provider",
+    "reason": "External model service failure",
+    "sha256": "2590ef63cfc9640a10482296294519d086aa98760ef126758a4b40a1949f7373"
+  },
+  {
+    "id": "891rm8181xdf",
+    "date": "2026-11-18",
+    "expected": "config",
+    "reason": "Configuration change during provider mitigation",
+    "sha256": "14d11d408fa35dc9821b9096cbace41b377e5f134493df56ca6ce1c893a2c7bf"
+  },
+  {
+    "id": "2zfqmghmg3s3",
+    "date": "2026-11-16",
+    "expected": "io",
+    "reason": "Storage read bandwidth ceiling",
+    "sha256": "0899f2e5a023aeb84361b7ec0dd00208548dd9829d39602d91e3ce71dd02e495"
+  },
+  {
+    "id": "51drrqvsv66g",
+    "date": "2026-11-13",
+    "expected": "provider",
+    "reason": "External model service failure",
+    "sha256": "6b144ec844680509f49be22d1f5de23ec5e25c12143310f389d9164a13292315"
+  },
+  {
+    "id": "gl7yhd7jx00v",
+    "date": "2026-11-12",
+    "expected": "database",
+    "reason": "Regional database latency",
+    "sha256": "ddda0043ce73ababe3d6a443bfa97a5f0e4c87a26c304efd48e0a8eee0d6c395"
+  },
+  {
+    "id": "dvy0t3mvh1lg",
+    "date": "2026-11-11",
+    "expected": "database",
+    "reason": "Regional database outage",
+    "sha256": "615fd44d0f21baa216cfea0fe5c9d3753ffd30c804135b8f3eb0831a3da114b4"
+  },
+  {
+    "id": "hnf21m9jkl3c",
+    "date": "2026-11-10",
+    "expected": "saturation",
+    "reason": "Shared compute capacity overwhelmed",
+    "sha256": "51829e8e59c1803d1fc1a33e886b7f09253aec817ccabfa228344c93305c62a1"
+  },
+  {
+    "id": "6jm5k16vyhfg",
+    "date": "2026-11-09",
+    "expected": "provider",
+    "reason": "External model service outage",
+    "sha256": "614c433de60a297e77a66c552d0f6a9c30a0573ecb0c6cd3d9c29c6e00277955"
+  },
+  {
+    "id": "tp8cghg7tlc4",
+    "date": "2026-11-09",
+    "expected": "database",
+    "reason": "Database migration disrupted workflow processing",
+    "sha256": "b418c9a8fafdb5c7387d1d6898f2e8ffb40f4e560d06fd5d92a35ea6c4a07811"
+  },
+  {
+    "id": "xxb3l2bm76dr",
+    "date": "2026-11-09",
+    "expected": "host",
+    "reason": "Degraded broker host",
+    "sha256": "68be647cdb858e9f4e9ec4dc353f0f1df537b747a53644fb9c31c6761cb9e347"
+  },
+  {
+    "id": "c9px7cw2ghrs",
+    "date": "2026-11-09",
+    "expected": "saturation",
+    "reason": "Traffic pressure on anonymous requests",
+    "sha256": "5f35f171c889514a3dfc5ee4408a35cefed2b0a12c290f1d005e8e20bb877d3f"
+  },
+  {
+    "id": "pyynvrm1vskw",
+    "date": "2026-11-08",
+    "expected": "saturation",
+    "reason": "Excess traffic consumed cache CPUs",
+    "sha256": "60b5b65fa9eb70d8aa9de64a4bcdbe9ee4dff3018b832dffa67618daa189aed7"
+  },
+  {
+    "id": "pfbmpxxfq1cy",
+    "date": "2026-11-05",
+    "expected": "database",
+    "reason": "Database failover automation defect",
+    "sha256": "8882ab6bb5478e2e90b8a6ba24f7f7feb7fc872ed565ad31c182200d4ebaddb5"
+  },
+  {
+    "id": "t89g2q1800fr",
+    "date": "2026-11-05",
+    "expected": "saturation",
+    "reason": "Concurrent reads overwhelmed database resources",
+    "sha256": "61754298893b599ca81b13b31f2a3a093723506275704b48eb5af3196f02dbcb"
+  },
+  {
+    "id": "xr3myzj7ms51",
+    "date": "2026-11-04",
+    "expected": "config",
+    "reason": "Event routing settings paused delivery",
+    "sha256": "a323d70a65bf71fc3862afa1f4b8fd92aebb0062a3025cecc1748560e2d8dfac"
+  },
+  {
+    "id": "smtdswd1h2w4",
+    "date": "2026-11-04",
+    "expected": "pool",
+    "reason": "Connection starvation from concurrent writes",
+    "sha256": "ea9b314d5473a94ca8a0893e162fbdf83077b518252a3e506faee30ca31f3854"
+  },
+  {
+    "id": "tc28c0wzrnpz",
+    "date": "2026-11-04",
+    "expected": "saturation",
+    "reason": "Shared database capacity exhausted",
+    "sha256": "1e040cc916817ad091cadbe24090a6b1f4ebe5147cdb8b94286da564b851a7d0"
+  },
+  {
+    "id": "13b6lyl8d7bz",
+    "date": "2026-11-03",
+    "expected": "network",
+    "reason": "Network capacity consumed by excess connections",
+    "sha256": "4688c415ea88dfc889c6bd467c68c5203f57a7f02a4c4a098dee504ca6517cb8"
+  },
+  {
+    "id": "rxlj89wpk7px",
+    "date": "2026-11-03",
+    "expected": "saturation",
+    "reason": "Authentication fleet overloaded after control plane change",
+    "sha256": "4243d7ce732c8db02ef073b861bd0385a8fab36e63526310aa6672e7921c2e89"
+  },
+  {
+    "id": "db4x8hh362t8",
+    "date": "2026-11-02",
+    "expected": "provider",
+    "reason": "External inference service degradation",
+    "sha256": "84bd7d2a48f001f8bd299ca1fc7a9cccc5190b5255bcc78bc9fcb69601f6402f"
+  },
+  {
+    "id": "lyyfm7j4pkgl",
+    "date": "2026-10-30",
+    "expected": "network",
+    "reason": "Fan out consumed available datastore connections",
+    "sha256": "e522508cf195b2316aa43ce318723b42931bdfc7df3794c3d2f62da903f76b1f"
+  },
+  {
+    "id": "pwxsjgnvrk6b",
+    "date": "2026-10-30",
+    "expected": "network",
+    "reason": "Reconnection storm overwhelmed network gateway",
+    "sha256": "6e841be13a8fecb8d48ff3924fa9969260dfca49647e4505fa3e4048bc8fed48"
+  }
+]

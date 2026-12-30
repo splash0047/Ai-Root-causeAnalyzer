@@ -49,6 +49,7 @@ export function combine(incidents, runs, artifacts, branch) {
     workflow: run.name,
     sha: run.head_sha?.slice(0, 7),
     branch: run.head_branch,
+    started: run.run_started_at || run.created_at,
     date: run.updated_at,
     report: reports.get(run.id + '-' + run.run_attempt),
   }))

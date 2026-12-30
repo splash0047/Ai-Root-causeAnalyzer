@@ -5,14 +5,15 @@ import math
 import hashlib
 import re
 import time
+from .failures import INFRASTRUCTURE
 
 # Each rule includes a concrete check. Do not copy arbitrary log text to notifications.
-RULES = [
+RULES = INFRASTRUCTURE + [
     ("storage",r"^(?:Writable private volume not confirmed|Expected recovery volume has no snapshots|Snapshot read-back failed)","Storage verification failed","Check mount and backup visibility before writing."),
     ("binary",r"push was rejected because it contains binary files","Remote rejected binary files","Deploy runtime sources only or use supported large-file storage."),
     (
         "pool",
-        r"connection pool (?:exhausted|timeout)|too many connections|QueuePool limit|remaining connection slots",
+        r"connection pool (?:exhausted|timeout)|too many connections|QueuePool limit|remaining connection slots|ran out of (?:available )?(?:database )?connections|database connections.{0,55}(?:fill up|exhausted|saturated)",
         "Database connection pool saturated",
         "Compare pool occupancy with the database limit and inspect connection release paths.",
     ),
@@ -24,8 +25,8 @@ RULES = [
     ),
     (
         "config",
-        r"missing (?:required )?(?:environment variable|config)|KeyError: ['\"]?[A-Z_]{3,}|configuration error",
-        "Missing configuration",
+        r"missing (?:required )?(?:environment variable|config)|KeyError: ['\"]?[A-Z_]{3,}|configuration error|incompatible (?:settings|configuration)|configuration change.{0,70}(?:incompatible|invalid)|(?:problem|failure) loading (?:the )?settings",
+        "Missing or incompatible configuration",
         "Compare the required variable names with the last healthy deployment and validate startup configuration.",
     ),
     (
@@ -54,7 +55,7 @@ RULES = [
     ),
     (
         "dns",
-        r"ENOTFOUND|UnknownHostException|EAI_AGAIN|could not resolve host",
+        r"ENOTFOUND|UnknownHostException|EAI_AGAIN|could not resolve host|DNS (?:resolution failed|failure|outage|overload)|overloaded (?:the )?(?:internal )?DNS",
         "DNS lookup failed",
         "Verify DNS from the caller and compare service discovery records.",
     ),
@@ -72,7 +73,7 @@ RULES = [
     ),
     (
         "access",
-        r"permission denied|access denied|unauthorized|forbidden|EACCES|PermissionError:|Resource not accessible by integration|fatal: Authentication failed",
+        r"permission denied|access denied|unauthorized|forbidden|EACCES|PermissionError:|Resource not accessible by integration|fatal: Authentication failed|authentication (?:issue|failure|failed)|invalid credentials|session renewal failed",
         "Access denied",
         "Compare the workload identity and required permissions with the last working release.",
     ),
@@ -102,7 +103,7 @@ RULES = [
     ),
     (
         "saturation",
-        r"high cpu|cpu saturation|resource saturation|memory pressure",
+        r"high cpu|cpu saturation|resource saturation|memory pressure|infrastructure saturation|overload(?:ed|ing) (?:available )?(?:processing capacity|the service)|traffic (?:that )?overwhelmed|reached (?:its |the )?capacity limit",
         "Resource saturation",
         "Check request load, throttling and available capacity before increasing limits.",
     ),
@@ -171,6 +172,9 @@ def stamp(value):
 def rank(message):
     found = {}
     for line in str(message)[-200000:].splitlines():
+        # A report may contain several observations and retrospective mitigations.
+        # Keep a negated symptom from overriding an actual failure.
+        line = re.sub(r"\b(?:no (?:evidence|signs) of|ruled out|did not (?:observe|detect)) [^.;\n]{1,120}", "", line, flags=re.I)
         if re.search(
             r"connection restored|connected successfully|retry succeeded", line, re.I
         ):

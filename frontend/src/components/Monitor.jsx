@@ -1,3 +1,4 @@
+import { githubIncidents, overlaps } from '../analysis/providerStatus'
 import { useEffect, useState, useRef } from 'react'
 import {
   Activity,
@@ -173,6 +174,19 @@ function Changes({ repo, id, token }) {
 }
 
 function Feed({ data, token }) {
+  const [outages, setOutages] = useState([])
+  useEffect(() => {
+    if (!data.incidents.length) return
+    const controller = new AbortController()
+    githubIncidents(AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]))
+      .then((list) => {
+        if (!controller.signal.aborted) setOutages(list)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setOutages(null)
+      })
+    return () => controller.abort()
+  }, [data])
   const github = 'https://github.com/' + data.repo
   return (
     <>
@@ -214,6 +228,7 @@ function Feed({ data, token }) {
         <h3>Recent failures</h3>
         <small>Checked {data.checked}</small>
       </div>
+      {outages === null && <p>GitHub Status is unavailable. Provider overlap is unknown.</p>}
       {!data.incidents.length && <p>No recent failed workflows found.</p>}
       {data.incidents.map((run) => {
         const link = github + '/actions/runs/' + run.id
@@ -227,6 +242,19 @@ function Feed({ data, token }) {
               </small>
               <small>{new Date(run.date).toLocaleString()}</small>
             </div>
+            {overlaps(run, outages || []).map((row) => (
+              <p key={row.id}>
+                GitHub reported an Actions incident during this run.{' '}
+                <a
+                  href={'https://www.githubstatus.com/incidents/' + row.id}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {row.name} ↗
+                </a>{' '}
+                Compare the affected region and failure symptoms before assigning a cause.
+              </p>
+            ))}
             {result ? (
               <>
                 <h3>{result.title}</h3>
